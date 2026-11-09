@@ -1,39 +1,12 @@
-"use client";
+import { PlatformShell } from "@/components/layout/platform-shell";
 
-import * as React from "react";
-import { useRouter } from "next/navigation";
-import { Building2, LayoutDashboard, Puzzle } from "lucide-react";
-import { Shell, type NavGroup } from "@/components/layout/shell";
-import { BrandMark } from "@/components/layout/brand-mark";
-import { FullScreenLoader } from "@/components/shared/loading";
-import { useApp } from "@/providers/app-provider";
+/**
+ * The session lives in the browser (localStorage) in the demo, so the shell
+ * renders a loader on the server and the page only after hydration. Opt this
+ * subtree out of instant-navigation validation; revisit once auth is cookie-based.
+ */
+export const instant = false;
 
-const GROUPS: NavGroup[] = [
-  {
-    label: "Platform",
-    items: [
-      { href: "/platform", label: "Overview", icon: LayoutDashboard, exact: true },
-      { href: "/platform/institutions", label: "Institutions", icon: Building2 },
-      { href: "/platform/modules", label: "Modules & plans", icon: Puzzle },
-    ],
-  },
-];
-
-export default function PlatformLayout({ children }: { children: React.ReactNode }) {
-  const { ready, session } = useApp();
-  const router = useRouter();
-  const allowed = session?.user.role === "super_admin";
-
-  React.useEffect(() => {
-    if (!ready) return;
-    if (!session) router.replace("/login");
-    else if (!allowed) router.replace("/app");
-  }, [ready, session, allowed, router]);
-
-  if (!ready || !allowed) return <FullScreenLoader label="Opening platform console…" />;
-  return (
-    <Shell groups={GROUPS} tabs={GROUPS[0].items} brand={<BrandMark />}>
-      {children}
-    </Shell>
-  );
+export default function PlatformLayout({ children }: LayoutProps<"/platform">) {
+  return <PlatformShell>{children}</PlatformShell>;
 }
