@@ -88,3 +88,4 @@ return it from `src/server/data-source.ts`. Services, hooks and pages stay the s
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript check |
+| `npm test` | Run the service-layer test suite (Vitest) |
