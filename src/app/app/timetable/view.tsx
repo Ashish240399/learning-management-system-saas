@@ -13,7 +13,9 @@ import { useLiveQuery } from "@/hooks/use-live-query";
 import { useAction } from "@/hooks/use-action";
 import { useServices, useSession } from "@/providers/app-provider";
 import { PERIODS, WEEKDAYS } from "@/core/services/academics.service";
-import type { TimetableSlot, Weekday } from "@/core/domain/types";
+import { SchedulingService } from "@/core/services/scheduling.service";
+import { AlertTriangle } from "lucide-react";
+import type { Weekday } from "@/core/domain/types";
 import { cn } from "@/lib/utils";
 
 const EMPTY = "__empty";
@@ -33,41 +35,52 @@ export default function TimetablePage() {
   const classes = scope ? (isAdmin ? scope.classes : scope.myClasses) : [];
   const activeClass = classId || classes[0]?.id || "";
 
-  const { data: slots } = useLiveQuery(
-    (s) => (mode === "mine" ? s.timetable.list() : activeClass ? s.timetable.forClass(activeClass) : Promise.resolve([] as TimetableSlot[])),
-    [activeClass, mode],
-  );
+  // Load the whole institution's timetable: needed to detect teacher clashes across classes.
+  const { data: slots } = useLiveQuery((s) => s.timetable.list());
 
   if (!scope || !slots) return <PageSkeleton />;
   if (!classes.length && mode === "class") return <EmptyState title="No timetable available" />;
 
   const subjectById = new Map(scope.subjects.map((s) => [s.id, s]));
-  const visible = mode === "mine" ? slots.filter((s) => subjectById.get(s.subjectId)?.teacherId === user.id) : slots;
+  const visible = mode === "mine" ? slots.filter((s) => subjectById.get(s.subjectId)?.teacherId === user.id) : slots.filter((s) => s.classId === activeClass);
+  const clashing = SchedulingService.existingClashes(slots, subjectById);
+  const clashCount = visible.filter((s) => clashing.has(s.id)).length;
   const cell = (d: Weekday, p: number) => visible.find((s) => s.day === d && s.period === p);
   const classSubjects = scope.subjects.filter((s) => s.classId === activeClass);
 
   const Cell = ({ d, p }: { d: Weekday; p: number }) => {
     const slot = cell(d, p);
     const subject = slot ? subjectById.get(slot.subjectId) : undefined;
+    const doubleBooked = !!slot && clashing.has(slot.id);
+    const clashNote = doubleBooked ? <span className="text-destructive mt-0.5 flex items-center gap-1 text-[11px] font-medium"><AlertTriangle className="size-3" /> Teacher double-booked</span> : null;
     if (isAdmin && mode === "class") {
       return (
-        <Select value={slot?.subjectId ?? EMPTY} onValueChange={(v) => run(() => services.timetable.setSlot(activeClass, d, p, v === EMPTY ? null : v, scope.classes.find((c) => c.id === activeClass)?.room))}>
-          <SelectTrigger className="h-auto min-h-14 w-full items-start border-dashed px-2 py-1.5 text-left text-xs [&>svg]:hidden" style={subject ? { borderLeft: `3px solid ${subject.color}`, borderStyle: "solid" } : undefined}>
-            <SelectValue>{subject ? <SlotBody name={subject.name} sub={scope.personName(subject.teacherId)} /> : <span className="text-muted-foreground">+ Add</span>}</SelectValue>
+        <Select value={slot?.subjectId ?? EMPTY} onValueChange={(v) => run(() => services.scheduling.setSlot(activeClass, d, p, v === EMPTY ? null : v, scope.classes.find((c) => c.id === activeClass)?.room))}>
+          <SelectTrigger className={cn("h-auto min-h-14 w-full items-start border-dashed px-2 py-1.5 text-left text-xs [&>svg]:hidden", doubleBooked && "ring-destructive/60 ring-2")} style={subject ? { borderLeft: `3px solid ${subject.color}`, borderStyle: "solid" } : undefined}>
+            <SelectValue>{subject ? <><SlotBody name={subject.name} sub={scope.personName(subject.teacherId)} />{clashNote}</> : <span className="text-muted-foreground">+ Add</span>}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={EMPTY}>— Free period —</SelectItem>
-            {classSubjects.map((s) => (
-              <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-            ))}
+            {classSubjects.map((s) => {
+              const clash = s.id === slot?.subjectId ? undefined : SchedulingService.clashesForSlot(slots, subjectById, activeClass, d, p, s.id)[0];
+              return (
+                <SelectItem key={s.id} value={s.id} disabled={!!clash}>
+                  <span className="flex flex-col">
+                    <span>{s.name} <span className="text-muted-foreground">· {scope.personName(s.teacherId)}</span></span>
+                    {clash && <span className="text-destructive text-xs">Teacher busy with {scope.classLabel(clash.classId)}</span>}
+                  </span>
+                </SelectItem>
+              );
+            })}
           </SelectContent>
         </Select>
       );
     }
     if (!subject) return <div className="text-muted-foreground grid min-h-14 place-items-center rounded-md border border-dashed text-[11px]">Free</div>;
     return (
-      <div className="bg-card min-h-14 rounded-md border px-2 py-1.5 text-xs" style={{ borderLeft: `3px solid ${subject.color}` }}>
+      <div className={cn("bg-card min-h-14 rounded-md border px-2 py-1.5 text-xs", doubleBooked && "ring-destructive/60 ring-2")} style={{ borderLeft: `3px solid ${subject.color}` }}>
         <SlotBody name={subject.name} sub={mode === "mine" ? scope.classLabel(slot!.classId) : scope.personName(subject.teacherId)} room={slot?.room} />
+        {clashNote}
       </div>
     );
   };
@@ -88,6 +101,16 @@ export default function TimetablePage() {
           <FilterSelect value={activeClass} onChange={setClassId} options={classes.map((c) => ({ value: c.id, label: scope.classLabel(c.id) }))} />
         )}
       </Toolbar>
+
+      {clashCount > 0 && (
+        <div className="border-destructive/30 bg-destructive/5 text-destructive mb-4 flex items-start gap-2 rounded-lg border p-3 text-sm">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <span>
+            {clashCount} period(s) here have a teacher booked in two classes at the same time.
+            {isAdmin ? " Change the subject in those periods, or reassign the subject's teacher from Classes." : " Please let your administrator know."}
+          </span>
+        </div>
+      )}
 
       {/* Mobile: one day at a time */}
       <div className="md:hidden">

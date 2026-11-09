@@ -13,6 +13,7 @@ import { AttendanceService, ClassService, CurriculumService, SubjectService, Tim
 import { AssignmentService, ExamResultService, ExamService, GradebookService, PortfolioService, SubmissionService } from "./services/assessment.service";
 import { AdmissionService, AnnouncementService, FeeService, LibraryService, LoanService, MessageService } from "./services/operations.service";
 import { PlatformService, ReportService } from "./services/analytics.service";
+import { SchedulingService } from "./services/scheduling.service";
 import { DemoSeeder } from "./seed/demo-seeder";
 
 export type DataDriver = "local" | "memory" | "api";
@@ -35,6 +36,7 @@ export class ServiceContainer {
   readonly subjects: SubjectService;
   readonly attendance: AttendanceService;
   readonly timetable: TimetableService;
+  readonly scheduling: SchedulingService;
   readonly curriculum: CurriculumService;
   readonly submissions: SubmissionService;
   readonly assignments: AssignmentService;
@@ -65,6 +67,7 @@ export class ServiceContainer {
     this.subjects = new SubjectService(r.get("subjects"), events, tenant);
     this.attendance = new AttendanceService(r.get("attendance"), events, tenant);
     this.timetable = new TimetableService(r.get("timetable"), events, tenant);
+    this.scheduling = new SchedulingService(this.timetable, this.subjects);
     this.curriculum = new CurriculumService(r.get("units"), events, tenant);
     this.submissions = new SubmissionService(r.get("submissions"), events, tenant);
     this.assignments = new AssignmentService(r.get("assignments"), events, tenant, this.submissions);

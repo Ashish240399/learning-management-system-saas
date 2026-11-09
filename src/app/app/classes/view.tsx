@@ -13,6 +13,8 @@ import { FormDialog } from "@/components/shared/form-dialog";
 import { ConfirmAction } from "@/components/shared/confirm-button";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { useScope } from "@/hooks/use-scope";
+import { useLiveQuery } from "@/hooks/use-live-query";
+import { SchedulingService } from "@/core/services/scheduling.service";
 import { useAction } from "@/hooks/use-action";
 import { useServices, useSession } from "@/providers/app-provider";
 import type { SchoolClass, Subject } from "@/core/domain/types";
@@ -24,6 +26,7 @@ export default function ClassesPage() {
   const { user } = useSession();
   const isAdmin = user.role === "admin";
   const { data: scope } = useScope();
+  const { data: slots } = useLiveQuery((s) => s.timetable.list());
   const { run } = useAction();
   const [classDialog, setClassDialog] = React.useState<{ open: boolean; value?: SchoolClass }>({ open: false });
   const [subjectDialog, setSubjectDialog] = React.useState<{ open: boolean; classId?: string; value?: Subject }>({ open: false });
@@ -31,6 +34,24 @@ export default function ClassesPage() {
   if (!scope) return <PageSkeleton />;
   const classes = isAdmin ? scope.classes : scope.myClasses;
   const teacherOptions = scope.staff.map((t) => ({ value: t.id, label: t.name }));
+
+  // For an existing subject, grey out teachers who already teach another class
+  // in one of this subject's timetabled periods.
+  const editing = subjectDialog.value;
+  const subjectMap = new Map(scope.subjects.map((s) => [s.id, s]));
+  const subjectPeriods = editing ? (slots ?? []).filter((s) => s.subjectId === editing.id).length : 0;
+  const subjectTeacherOptions = scope.staff.map((t) => {
+    if (!editing || t.id === editing.teacherId) return { value: t.id, label: t.name, hint: editing && t.id === editing.teacherId ? "Current teacher" : undefined };
+    const clashes = SchedulingService.clashesForTeacher(slots ?? [], subjectMap, editing.id, t.id);
+    if (!clashes.length) return { value: t.id, label: t.name, hint: subjectPeriods ? "Free in all periods" : undefined };
+    const first = clashes[0];
+    return {
+      value: t.id,
+      label: t.name,
+      disabled: true,
+      hint: `Busy: ${SchedulingService.describe(first)} with ${scope.classLabel(first.classId)}${clashes.length > 1 ? ` +${clashes.length - 1} more` : ""}`,
+    };
+  });
 
   return (
     <>
@@ -158,17 +179,27 @@ export default function ClassesPage() {
         open={subjectDialog.open}
         onOpenChange={(o) => setSubjectDialog((d) => ({ ...d, open: o }))}
         title={subjectDialog.value ? "Edit subject" : "Add subject"}
+        description={
+          editing && subjectPeriods
+            ? `${editing.name} has ${subjectPeriods} period(s) in the timetable. Teachers already teaching another class at those times can't be selected.`
+            : undefined
+        }
         initial={subjectDialog.value ?? { weeklyPeriods: 5 }}
         fields={[
           { name: "name", label: "Subject", required: true },
           { name: "code", label: "Code", required: true },
-          { name: "teacherId", label: "Teacher", type: "select", options: teacherOptions },
+          { name: "teacherId", label: "Teacher", type: "select", options: subjectTeacherOptions },
           { name: "weeklyPeriods", label: "Periods / week", type: "number", required: true },
         ]}
         onSubmit={async (v) => {
           const existing = subjectDialog.value;
           const res = await run(async () => {
-            if (existing) return services.subjects.update(existing.id, v);
+            if (existing) {
+              const { teacherId, ...rest } = v;
+              // Teacher change goes through the scheduling rule (rejects double-booking).
+              if (teacherId !== existing.teacherId) await services.scheduling.assignTeacher(existing.id, teacherId);
+              return services.subjects.update(existing.id, rest);
+            }
             const count = scope.subjects.filter((s) => s.classId === subjectDialog.classId).length;
             return services.subjects.create({ ...(v as Subject), classId: subjectDialog.classId!, color: COLORS[count % COLORS.length] });
           }, "Subject saved");

@@ -19,7 +19,8 @@ export interface FieldConfig {
   type?: FieldType;
   placeholder?: string;
   required?: boolean;
-  options?: { value: string; label: string }[];
+  /** `disabled` options stay visible with their `hint` explaining why. */
+  options?: { value: string; label: string; disabled?: boolean; hint?: string }[];
   /** Span both columns on ≥ sm. */
   full?: boolean;
   hint?: string;
@@ -150,8 +151,15 @@ export function FormDialog({ title, description, fields, initial = {}, trigger, 
                             {!f.required && <SelectItem value={NONE}>{f.placeholder ?? "None"}</SelectItem>}
                             {f.required && <SelectItem value={NONE} disabled>{f.placeholder ?? "Select…"}</SelectItem>}
                             {f.options?.map((o) => (
-                              <SelectItem key={o.value} value={o.value}>
-                                {o.label}
+                              <SelectItem key={o.value} value={o.value} disabled={o.disabled}>
+                                {o.hint ? (
+                                  <span className="flex flex-col">
+                                    <span>{o.label}</span>
+                                    <span className={cn("text-xs", o.disabled ? "text-destructive" : "text-muted-foreground")}>{o.hint}</span>
+                                  </span>
+                                ) : (
+                                  o.label
+                                )}
                               </SelectItem>
                             ))}
                           </SelectContent>

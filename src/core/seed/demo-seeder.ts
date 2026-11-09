@@ -254,17 +254,23 @@ export class DemoSeeder {
       await this.repos.get("attendance").createMany(recs);
     }
 
-    // Timetable – Mon..Fri (+Sat half day) rotating subjects.
+    // Timetable – Mon..Sat, rotating subjects without ever double-booking a teacher.
     if (has("timetable")) {
       const slots: CreateInput<TimetableSlot>[] = [];
-      for (const c of classes) {
-        const subs = subjectsOf(c.id!);
-        for (let d = 1 as Weekday; d <= 6; d = (d + 1) as Weekday) {
-          const periods = d === 6 ? 4 : bp.type === "preschool" ? 4 : 7;
-          for (let p = 1; p <= periods; p++) {
-            const subj = subs[(p + d + c.grade) % subs.length];
-            slots.push({ ...base, classId: c.id!, day: d, period: p, subjectId: subj.id!, room: c.room });
-          }
+      for (let d = 1 as Weekday; d <= 6; d = (d + 1) as Weekday) {
+        const periods = d === 6 || bp.type === "preschool" ? 4 : 7;
+        for (let p = 1; p <= periods; p++) {
+          const busy = new Set<string>();
+          classes.forEach((c, ci) => {
+            const subs = subjectsOf(c.id!);
+            for (let k = 0; k < subs.length; k++) {
+              const subj = subs[(p + d + ci + k) % subs.length];
+              if (subj.teacherId && busy.has(subj.teacherId)) continue;
+              if (subj.teacherId) busy.add(subj.teacherId);
+              slots.push({ ...base, classId: c.id!, day: d, period: p, subjectId: subj.id!, room: c.room });
+              break;
+            }
+          });
         }
       }
       await this.repos.get("timetable").createMany(slots);
