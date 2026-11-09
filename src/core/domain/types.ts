@@ -106,13 +106,26 @@ export interface SchoolClass extends TenantRecord {
   capacity: number;
 }
 
+/** School-wide master list entry (e.g. "Mathematics", code "MAT"). */
+export interface CatalogSubject extends TenantRecord {
+  name: string;
+  code: string;
+  color: string;
+  description?: string;
+}
+
+/** A subject as offered to one section (Grade 6 A Mathematics, taught by Priya). */
 export interface Subject extends TenantRecord {
   name: string;
   code: string;
   classId: ID;
+  /** Link to the master list; name and colour come from there. */
+  catalogId?: ID;
   teacherId?: ID;
   color: string;
   weeklyPeriods: number;
+  /** No longer taught: hidden from new work, history kept. */
+  archived?: boolean;
 }
 
 export type AttendanceStatus = "present" | "absent" | "late" | "excused";
@@ -307,6 +320,7 @@ export interface CollectionMap {
   institutions: Institution;
   users: User;
   classes: SchoolClass;
+  subjectCatalog: CatalogSubject;
   subjects: Subject;
   attendance: AttendanceRecord;
   timetable: TimetableSlot;
@@ -328,6 +342,6 @@ export interface CollectionMap {
 }
 export type CollectionName = keyof CollectionMap;
 export const COLLECTIONS: CollectionName[] = [
-  "institutions", "users", "classes", "subjects", "attendance", "timetable", "units", "assignments",
+  "institutions", "users", "classes", "subjectCatalog", "subjects", "attendance", "timetable", "units", "assignments",
   "submissions", "exams", "examResults", "markCorrections", "markHistory", "notifications", "portfolio", "announcements", "messages", "invoices", "books", "loans", "admissions",
 ];

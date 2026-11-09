@@ -188,13 +188,19 @@ export class DemoSeeder {
       ...base, id: generateId("cls"), ...c, capacity: 30, room: `R-${101 + i}`, homeroomTeacherId: teachers[i % teachers.length].id,
     }));
 
+    // School-wide subject list.
+    const catalog = bp.subjects.map((name, i) => ({
+      ...base, id: generateId("cat"), name, color: SUBJECT_COLORS[i % SUBJECT_COLORS.length],
+      code: name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase(),
+    }));
+
     // Subjects: one per class × subject; the teacher index follows the subject index.
     const subjects: CreateInput<Subject>[] = [];
     for (const c of classes) {
       bp.subjects.forEach((s, i) => {
         if (bp.type === "coaching" && ((c.name.startsWith("JEE") && s === "Biology") || (c.name.startsWith("NEET") && s === "Mathematics"))) return;
         subjects.push({
-          ...base, id: generateId("sub"), name: s, code: `${s.slice(0, 3).toUpperCase()}${c.grade}${c.section.slice(0, 1)}`, classId: c.id!,
+          ...base, id: generateId("sub"), name: s, code: `${catalog[i].code}${c.grade}${c.section.slice(0, 1).toUpperCase()}`, classId: c.id!, catalogId: catalog[i].id,
           teacherId: teachers[i % teachers.length].id, color: SUBJECT_COLORS[i % SUBJECT_COLORS.length], weeklyPeriods: 5,
         });
       });
@@ -230,6 +236,7 @@ export class DemoSeeder {
     users.push(...students, ...parents);
     await this.repos.get("users").createMany(users);
     await this.repos.get("classes").createMany(classes);
+    await this.repos.get("subjectCatalog").createMany(catalog);
     await this.repos.get("subjects").createMany(subjects);
 
     const studentsOf = (classId: string) => students.filter((s) => s.classId === classId);

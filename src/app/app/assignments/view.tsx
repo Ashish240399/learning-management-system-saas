@@ -118,7 +118,7 @@ function StaffView({ scope, assignments, submissions }: { scope: Scope; assignme
         initial={dialog.value ?? { type: "homework", maxPoints: 20, dueDate: todayISO(), status: "published" }}
         fields={[
           { name: "title", label: "Title", required: true, full: true },
-          { name: "subjectId", label: "Subject & class", type: "select", required: true, options: subjects.map((s) => ({ value: s.id, label: `${s.name} · ${scope.classLabel(s.classId)}` })) },
+          { name: "subjectId", label: "Subject & class", type: "select", required: true, options: subjects.filter((s) => !s.archived || s.id === dialog.value?.subjectId).map((s) => ({ value: s.id, label: `${s.name} · ${scope.classLabel(s.classId)}` })) },
           { name: "type", label: "Type", type: "select", required: true, options: ["homework", "worksheet", "project", "quiz"].map((t) => ({ value: t, label: humanize(t) })) },
           { name: "dueDate", label: "Due date", type: "date", required: true },
           { name: "maxPoints", label: "Max points", type: "number", required: true },

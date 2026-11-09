@@ -4,6 +4,7 @@ import { InMemoryStore } from "@/core/infrastructure/key-value-store";
 import { KeyValueRepositoryFactory } from "@/core/repositories/key-value-repository";
 import type { RepositoryFactory } from "@/core/repositories/repository";
 import { DemoSeeder } from "@/core/seed/demo-seeder";
+import { runMigrations } from "@/core/seed/migrations";
 
 /**
  * Server-side composition root for the REST API.
@@ -20,6 +21,7 @@ export function getServerRepositories(): Promise<RepositoryFactory> {
     const repos = new KeyValueRepositoryFactory(new InMemoryStore(), "memory");
     const seeder = new DemoSeeder(repos);
     if (await seeder.isEmpty()) await seeder.run();
+    await runMigrations(repos);
     return repos;
   })();
   return globalRef.__lmsRepos;

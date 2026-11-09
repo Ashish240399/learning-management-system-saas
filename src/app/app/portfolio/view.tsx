@@ -70,7 +70,7 @@ export default function PortfolioPage() {
           { name: "kind", label: "Type", type: "select", required: true, options: Object.entries(KIND).map(([k, v]) => ({ value: k, label: v.label })) },
           { name: "title", label: "Title", required: true, full: true },
           { name: "body", label: "What happened? What was learned?", type: "textarea", required: true },
-          { name: "subjectId", label: "Subject", type: "select", options: (user.role === "student" ? scope.mySubjects : scope.mySubjects.length ? scope.mySubjects : scope.subjects).map((s) => ({ value: s.id, label: `${s.name} · ${scope.classLabel(s.classId)}` })) },
+          { name: "subjectId", label: "Subject", type: "select", options: (user.role === "student" ? scope.mySubjects : scope.mySubjects.length ? scope.mySubjects : scope.subjects).filter((s) => !s.archived).map((s) => ({ value: s.id, label: `${s.name} · ${scope.classLabel(s.classId)}` })) },
           { name: "tags", label: "Tags", type: "tags", placeholder: "inquiry, teamwork" },
           { name: "visibleToFamily", label: "Share with family", type: "switch", full: true },
         ]}

@@ -46,7 +46,7 @@ export default function TimetablePage() {
   const clashing = SchedulingService.existingClashes(slots, subjectById);
   const clashCount = visible.filter((s) => clashing.has(s.id)).length;
   const cell = (d: Weekday, p: number) => visible.find((s) => s.day === d && s.period === p);
-  const classSubjects = scope.subjects.filter((s) => s.classId === activeClass);
+  const classSubjects = scope.subjects.filter((s) => s.classId === activeClass && !s.archived);
 
   const Cell = ({ d, p }: { d: Weekday; p: number }) => {
     const slot = cell(d, p);

@@ -39,7 +39,8 @@ export default function DashboardPage() {
     const isLearner = user.role === "student" || user.role === "parent";
     const learners = user.role === "student" ? [user] : user.role === "parent" ? await s.people.childrenOf(user.id) : [];
     const learnerClassIds = new Set(learners.map((l) => l.classId));
-    const mySubjects = user.role === "teacher" ? subjects.filter((x) => x.teacherId === user.id) : isLearner ? subjects.filter((x) => learnerClassIds.has(x.classId)) : subjects;
+    const active = subjects.filter((x) => !x.archived);
+    const mySubjects = user.role === "teacher" ? active.filter((x) => x.teacherId === user.id) : isLearner ? active.filter((x) => learnerClassIds.has(x.classId)) : active;
 
     const announcements = canAccess("announcements") ? (await s.announcements.feed(user.role)).slice(0, 4) : [];
 

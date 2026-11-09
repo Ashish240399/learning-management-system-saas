@@ -17,6 +17,8 @@ import { SchedulingService } from "./services/scheduling.service";
 import { NotificationService } from "./services/notification.service";
 import { MarkCorrectionService, MarkHistoryService, ResultControlService } from "./services/result-control.service";
 import { DemoSeeder } from "./seed/demo-seeder";
+import { runMigrations } from "./seed/migrations";
+import { SubjectCatalogService, SubjectManagementService } from "./services/subject-management.service";
 
 export type DataDriver = "local" | "memory" | "api";
 
@@ -53,6 +55,7 @@ export class ServiceContainer {
   readonly library: LibraryService;
   readonly admissions: AdmissionService;
   readonly reports: ReportService;
+  readonly subjectAdmin: SubjectManagementService;
 
   private bootPromise: Promise<void> | null = null;
 
@@ -88,6 +91,10 @@ export class ServiceContainer {
     this.fees = new FeeService(r.get("invoices"), events, tenant);
     this.library = new LibraryService(r.get("books"), events, tenant, new LoanService(r.get("loans"), events, tenant));
     this.admissions = new AdmissionService(r.get("admissions"), events, tenant);
+    this.subjectAdmin = new SubjectManagementService(
+      new SubjectCatalogService(r.get("subjectCatalog"), events, tenant),
+      this.subjects, this.classes, this.timetable, this.assignments, this.submissions, this.exams, this.results, this.curriculum, this.portfolio,
+    );
     this.reports = new ReportService(
       tenant, r.get("users"), r.get("attendance"), r.get("invoices"), r.get("admissions"),
       this.subjects, this.assignments, this.submissions, this.exams,
@@ -99,6 +106,7 @@ export class ServiceContainer {
     this.bootPromise ??= (async () => {
       const seeder = new DemoSeeder(this.repos);
       if (await seeder.isEmpty()) await seeder.run();
+      await runMigrations(this.repos);
     })();
     return this.bootPromise;
   }

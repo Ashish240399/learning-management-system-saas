@@ -115,6 +115,7 @@ These map 1:1 to SQL tables when moving to a database.
 - Mobile-first: bottom tab bar, slide-in drawer, card lists on phones, PWA manifest.
 - Swappable storage proven with the `api` driver.
 - Teacher double-booking prevention (timetable + subject teacher changes).
+- Subject management: school-wide subject list (no name drift; rename once, applies everywhere), add a subject to many sections at once, safe removal with impact preview, archive/restore or confirmed cascading delete; automatic migration of older data.
 - Result governance: published marks lock; teacher correction requests with admin approval; admin unlock with mandatory reason; full post-publish change history; in-app notifications to admins, teachers and families ("Revised" badge on report cards).
 
 ### Phase 2 — Real backend

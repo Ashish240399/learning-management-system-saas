@@ -135,7 +135,7 @@ function StaffExams({ scope, data }: { scope: Scope; data: ExamData }) {
         fields={[
           { name: "name", label: "Exam name", required: true, placeholder: "Mid-Term Examination" },
           { name: "term", label: "Term", required: true },
-          { name: "subjectId", label: "Subject & class", type: "select", required: true, full: true, options: subjects.map((s) => ({ value: s.id, label: `${s.name} · ${scope.classLabel(s.classId)}` })) },
+          { name: "subjectId", label: "Subject & class", type: "select", required: true, full: true, options: subjects.filter((s) => !s.archived || s.id === dialog.value?.subjectId).map((s) => ({ value: s.id, label: `${s.name} · ${scope.classLabel(s.classId)}` })) },
           { name: "date", label: "Date", type: "date", required: true },
           { name: "maxMarks", label: "Maximum marks", type: "number", required: true },
         ]}
@@ -374,7 +374,7 @@ function MarksSheet({ exam, scope, results, corrections }: { exam: Exam; scope: 
             Notify affected students and parents
             <Switch checked={notifyFamilies} onCheckedChange={setNotifyFamilies} />
           </label>
-          <Button disabled={pending || !changedCount || !reason.trim()} onClick={() => run(() => services.results.saveMarks(exam.id, parsed(), actor, { reason, notifyFamilies }), `${changedCount} mark(s) updated`).then((r) => r !== undefined && setReason(""))}>
+          <Button disabled={pending || !changedCount || !reason.trim()} onClick={() => run(async () => { await services.results.saveMarks(exam.id, parsed(), actor, { reason, notifyFamilies }); return true; }, `${changedCount} mark(s) updated`).then((ok) => ok && setReason(""))}>
             <Save /> Save {changedCount || ""} change{changedCount === 1 ? "" : "s"}
           </Button>
         </div>

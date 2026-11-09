@@ -1,11 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { BookOpen, DoorOpen, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Archive, ArchiveRestore, BookOpen, DoorOpen, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/shared/page-header";
 import { PageSkeleton } from "@/components/shared/loading";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -18,8 +20,10 @@ import { SchedulingService } from "@/core/services/scheduling.service";
 import { useAction } from "@/hooks/use-action";
 import { useServices, useSession } from "@/providers/app-provider";
 import type { SchoolClass, Subject } from "@/core/domain/types";
-
-const COLORS = ["#6366f1", "#10b981", "#f59e0b", "#ec4899", "#0ea5e9", "#8b5cf6", "#14b8a6", "#ef4444"];
+import { AddToSectionsDialog } from "@/components/workspace/subjects/add-to-sections-dialog";
+import { RemoveSubjectDialog } from "@/components/workspace/subjects/remove-subject-dialog";
+import { SubjectCatalog } from "@/components/workspace/subjects/subject-catalog";
+import { cn } from "@/lib/utils";
 
 export default function ClassesPage() {
   const services = useServices();
@@ -27,6 +31,12 @@ export default function ClassesPage() {
   const isAdmin = user.role === "admin";
   const { data: scope } = useScope();
   const { data: slots } = useLiveQuery((s) => s.timetable.list());
+  const { data: catalog } = useLiveQuery((s) => s.subjectAdmin.catalog.listSorted());
+  const [tab, setTab] = React.useState("sections");
+  const [bulk, setBulk] = React.useState<{ open: boolean; catalogId?: string; classIds?: string[] }>({ open: false });
+  // Keep the subject after closing so the dialog can animate out cleanly
+  // (unmounting a Radix dialog mid-close can leave the page inert).
+  const [removing, setRemoving] = React.useState<{ open: boolean; subject?: Subject; label?: string }>({ open: false });
   const { run } = useAction();
   const [classDialog, setClassDialog] = React.useState<{ open: boolean; value?: SchoolClass }>({ open: false });
   const [subjectDialog, setSubjectDialog] = React.useState<{ open: boolean; classId?: string; value?: Subject }>({ open: false });
@@ -60,12 +70,28 @@ export default function ClassesPage() {
         description={isAdmin ? "Sections, homerooms and the subjects taught in each." : "Classes you teach or mentor."}
         actions={
           isAdmin && (
-            <Button onClick={() => setClassDialog({ open: true })}>
-              <Plus /> New class
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => setBulk({ open: true })}>
+                <BookOpen /> Add subject to sections
+              </Button>
+              <Button onClick={() => setClassDialog({ open: true })}>
+                <Plus /> New class
+              </Button>
+            </>
           )
         }
       />
+      <Tabs value={tab} onValueChange={setTab}>
+        {isAdmin && (
+          <TabsList className="mb-2">
+            <TabsTrigger value="sections">Sections ({classes.length})</TabsTrigger>
+            <TabsTrigger value="catalog">Subject list ({catalog?.length ?? 0})</TabsTrigger>
+          </TabsList>
+        )}
+        <TabsContent value="catalog">
+          <SubjectCatalog scope={scope} catalog={catalog ?? []} onAddToSections={(catalogId) => setBulk({ open: true, catalogId })} />
+        </TabsContent>
+        <TabsContent value="sections">
       {!classes.length && <EmptyState title="No classes yet" description="Create your first class to start adding students and subjects." />}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {classes.map((c) => {
@@ -91,11 +117,14 @@ export default function ClassesPage() {
                     </Button>
                     <ConfirmAction
                       title={`Delete ${c.name} – ${c.section}?`}
-                      description={students.length ? "Move or remove the students in this class first." : "Subjects of this class will also be removed."}
+                      description={students.length ? "Move or remove the students in this class first." : "Its subjects and timetable will also be removed. Classes with assignments, exams or plans can't be deleted."}
                       onConfirm={() =>
                         run(async () => {
                           if (students.length) throw new Error("This class still has students");
-                          for (const s of subjects) await services.subjects.remove(s.id);
+                          for (const s of subjects) {
+                            if ((await services.subjectAdmin.impact(s.id)).hasRecords) throw new Error(`${s.name} in this class has assignments, exams or plans — archive or remove it first`);
+                          }
+                          for (const s of subjects) await services.subjectAdmin.remove(s.id);
                           await services.classes.remove(c.id);
                         }, "Class deleted")
                       }
@@ -129,25 +158,52 @@ export default function ClassesPage() {
                       <BookOpen className="size-3.5" /> Subjects
                     </p>
                     {isAdmin && (
-                      <Button variant="ghost" size="sm" className="h-7" onClick={() => setSubjectDialog({ open: true, classId: c.id })}>
+                      <Button variant="ghost" size="sm" className="h-7" onClick={() => setBulk({ open: true, classIds: [c.id] })}>
                         <Plus /> Add
                       </Button>
                     )}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {subjects.map((s) => (
-                      <Badge
-                        key={s.id}
-                        variant="outline"
-                        className={isAdmin ? "cursor-pointer" : ""}
-                        onClick={() => isAdmin && setSubjectDialog({ open: true, classId: c.id, value: s })}
-                        title={s.teacherId ? scope.personName(s.teacherId) : "Unassigned"}
-                      >
-                        <span className="size-2 rounded-full" style={{ background: s.color }} />
-                        {s.name}
-                      </Badge>
-                    ))}
-                    {!subjects.length && <p className="text-muted-foreground text-xs">No subjects yet</p>}
+                    {subjects.filter((s) => !s.archived).map((s) =>
+                      isAdmin ? (
+                        <DropdownMenu key={s.id} modal={false}>
+                          <DropdownMenuTrigger asChild>
+                            <button className="hover:bg-accent inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors" title={s.teacherId ? scope.personName(s.teacherId) : "No teacher assigned"}>
+                              <span className="size-2 rounded-full" style={{ background: s.color }} />
+                              {s.name}
+                              {!s.teacherId && <span className="text-amber-600">·&nbsp;no teacher</span>}
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start">
+                            <DropdownMenuLabel className="font-normal">
+                              <p className="text-sm font-medium">{s.name} · {s.code}</p>
+                              <p className="text-muted-foreground text-xs">{s.teacherId ? scope.personName(s.teacherId) : "No teacher"} · {s.weeklyPeriods} periods/week</p>
+                            </DropdownMenuLabel>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => setSubjectDialog({ open: true, classId: c.id, value: s })}><Pencil /> Edit teacher & periods</DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => run(() => services.subjectAdmin.archive(s.id), `${s.name} archived in ${scope.classLabel(c.id)}`)}><Archive /> Archive</DropdownMenuItem>
+                            <DropdownMenuItem variant="destructive" onClick={() => setRemoving({ open: true, subject: s, label: scope.classLabel(s.classId) })}><Trash2 /> Remove…</DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : (
+                        <Badge key={s.id} variant="outline" title={s.teacherId ? scope.personName(s.teacherId) : "Unassigned"}>
+                          <span className="size-2 rounded-full" style={{ background: s.color }} />
+                          {s.name}
+                        </Badge>
+                      ),
+                    )}
+                    {isAdmin &&
+                      subjects.filter((s) => s.archived).map((s) => (
+                        <button
+                          key={s.id}
+                          onClick={() => run(() => services.subjectAdmin.restore(s.id), `${s.name} restored`)}
+                          className={cn("text-muted-foreground hover:text-foreground inline-flex items-center gap-1 rounded-md border border-dashed px-2 py-0.5 text-xs line-through decoration-1")}
+                          title="Archived — click to restore"
+                        >
+                          <ArchiveRestore className="size-3 no-underline" /> {s.name}
+                        </button>
+                      ))}
+                    {!subjects.filter((s) => !s.archived).length && <p className="text-muted-foreground text-xs">No subjects yet</p>}
                   </div>
                 </div>
               </CardContent>
@@ -155,6 +211,19 @@ export default function ClassesPage() {
           );
         })}
       </div>
+        </TabsContent>
+      </Tabs>
+
+      <AddToSectionsDialog open={bulk.open} onOpenChange={(o) => setBulk((b) => ({ ...b, open: o }))} scope={scope} catalog={catalog ?? []} preset={{ catalogId: bulk.catalogId, classIds: bulk.classIds }} />
+      {removing.subject && (
+        <RemoveSubjectDialog
+          key={removing.subject.id}
+          open={removing.open}
+          subject={removing.subject}
+          sectionLabel={removing.label ?? ""}
+          onClose={() => setRemoving((r) => ({ ...r, open: false }))}
+        />
+      )}
 
       <FormDialog
         open={classDialog.open}
@@ -178,30 +247,25 @@ export default function ClassesPage() {
       <FormDialog
         open={subjectDialog.open}
         onOpenChange={(o) => setSubjectDialog((d) => ({ ...d, open: o }))}
-        title={subjectDialog.value ? "Edit subject" : "Add subject"}
+        title={editing ? `${editing.name} · ${scope.classLabel(editing.classId)}` : "Edit subject"}
         description={
           editing && subjectPeriods
-            ? `${editing.name} has ${subjectPeriods} period(s) in the timetable. Teachers already teaching another class at those times can't be selected.`
-            : undefined
+            ? `${subjectPeriods} period(s) in the timetable. Teachers already teaching another class at those times can't be selected. Rename subjects from the Subject list tab.`
+            : "To rename a subject for every section, use the Subject list tab."
         }
         initial={subjectDialog.value ?? { weeklyPeriods: 5 }}
         fields={[
-          { name: "name", label: "Subject", required: true },
-          { name: "code", label: "Code", required: true },
-          { name: "teacherId", label: "Teacher", type: "select", options: subjectTeacherOptions },
+          { name: "teacherId", label: "Teacher", type: "select", options: subjectTeacherOptions, full: true },
           { name: "weeklyPeriods", label: "Periods / week", type: "number", required: true },
         ]}
         onSubmit={async (v) => {
           const existing = subjectDialog.value;
+          if (!existing) return false;
           const res = await run(async () => {
-            if (existing) {
-              const { teacherId, ...rest } = v;
-              // Teacher change goes through the scheduling rule (rejects double-booking).
-              if (teacherId !== existing.teacherId) await services.scheduling.assignTeacher(existing.id, teacherId);
-              return services.subjects.update(existing.id, rest);
-            }
-            const count = scope.subjects.filter((s) => s.classId === subjectDialog.classId).length;
-            return services.subjects.create({ ...(v as Subject), classId: subjectDialog.classId!, color: COLORS[count % COLORS.length] });
+            const { teacherId, ...rest } = v;
+            // Teacher change goes through the scheduling rule (rejects double-booking).
+            if (teacherId !== existing.teacherId) await services.scheduling.assignTeacher(existing.id, teacherId);
+            return services.subjects.update(existing.id, rest);
           }, "Subject saved");
           return res !== undefined;
         }}

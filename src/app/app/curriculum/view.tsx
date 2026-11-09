@@ -40,7 +40,7 @@ export default function CurriculumPage() {
   const rows = units.filter(
     (u) => subjectIds.has(u.subjectId) && (status === "all" || u.status === status) && (subject === "all" || u.subjectId === subject) && u.title.toLowerCase().includes(q.toLowerCase()),
   );
-  const subjectOptions = subjects.map((s) => ({ value: s.id, label: `${s.name} · ${scope.classLabel(s.classId)}` }));
+  const subjectOptions = subjects.filter((s) => !s.archived || s.id === dialog.value?.subjectId).map((s) => ({ value: s.id, label: `${s.name}${s.archived ? " (archived)" : ""} · ${scope.classLabel(s.classId)}` }));
   const current = viewing ? units.find((u) => u.id === viewing.id) ?? null : null;
 
   return (

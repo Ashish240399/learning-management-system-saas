@@ -21,7 +21,8 @@ export function RowActions({ onEdit, onDelete, deleteLabel = "this item", extra 
         </ConfirmAction>
       )}
       {(onEdit || extra?.length) && (
-        <DropdownMenu>
+        // Non-modal: items often open dialogs or remove the row itself.
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label="More actions">
               <MoreVertical />
