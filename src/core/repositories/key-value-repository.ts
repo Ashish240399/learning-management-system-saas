@@ -1,0 +1,127 @@
+import type { BaseRecord, CollectionMap, CollectionName, CreateInput, ID, UpdateInput } from "../domain/types";
+import { NotFoundError } from "../domain/errors";
+import type { KeyValueStore } from "../infrastructure/key-value-store";
+import { generateId } from "../infrastructure/id";
+import { applyQuery, type IRepository, type Query, type RepositoryFactory } from "./repository";
+
+const PREFIX = "lms:v1:";
+
+/**
+ * Repository that persists a whole collection as one JSON document inside a
+ * `KeyValueStore`. Backed by `localStorage` in the browser for the demo and by
+ * an in-memory map on the server / in tests.
+ */
+export class KeyValueRepository<T extends BaseRecord> implements IRepository<T> {
+  private cache: T[] | null = null;
+
+  constructor(
+    public readonly collection: CollectionName,
+    private readonly store: KeyValueStore,
+  ) {}
+
+  private get key() {
+    return `${PREFIX}${this.collection}`;
+  }
+
+  protected read(): T[] {
+    if (this.cache) return this.cache;
+    const raw = this.store.get(this.key);
+    try {
+      this.cache = raw ? (JSON.parse(raw) as T[]) : [];
+    } catch {
+      this.cache = [];
+    }
+    return this.cache;
+  }
+
+  protected write(items: T[]) {
+    this.cache = items;
+    this.store.set(this.key, JSON.stringify(items));
+  }
+
+  /** Drop the in-memory cache, e.g. when another browser tab changed storage. */
+  invalidate() {
+    this.cache = null;
+  }
+
+  async findAll(query?: Query<T>) {
+    return structuredClone(applyQuery(this.read(), query));
+  }
+
+  async findById(id: ID) {
+    const found = this.read().find((i) => i.id === id);
+    return found ? structuredClone(found) : null;
+  }
+
+  async findOne(where: Query<T>["where"]) {
+    const [found] = applyQuery(this.read(), { where, limit: 1 });
+    return found ? structuredClone(found) : null;
+  }
+
+  async count(where?: Query<T>["where"]) {
+    return applyQuery(this.read(), { where }).length;
+  }
+
+  private build(input: CreateInput<T>): T {
+    const now = new Date().toISOString();
+    return { ...input, id: input.id ?? generateId(), createdAt: now, updatedAt: now } as unknown as T;
+  }
+
+  async create(input: CreateInput<T>) {
+    const record = this.build(input);
+    this.write([...this.read(), record]);
+    return structuredClone(record);
+  }
+
+  async createMany(inputs: CreateInput<T>[]) {
+    const records = inputs.map((i) => this.build(i));
+    this.write([...this.read(), ...records]);
+    return structuredClone(records);
+  }
+
+  async update(id: ID, patch: UpdateInput<T>) {
+    const items = this.read();
+    const idx = items.findIndex((i) => i.id === id);
+    if (idx === -1) throw new NotFoundError(this.collection, id);
+    const updated = { ...items[idx], ...patch, id, updatedAt: new Date().toISOString() } as T;
+    const next = [...items];
+    next[idx] = updated;
+    this.write(next);
+    return structuredClone(updated);
+  }
+
+  async delete(id: ID) {
+    this.write(this.read().filter((i) => i.id !== id));
+  }
+
+  async deleteWhere(where: Query<T>["where"]) {
+    const items = this.read();
+    const doomed = new Set(applyQuery(items, { where }).map((i) => i.id));
+    this.write(items.filter((i) => !doomed.has(i.id)));
+    return doomed.size;
+  }
+}
+
+export class KeyValueRepositoryFactory implements RepositoryFactory {
+  private readonly repos = new Map<CollectionName, KeyValueRepository<BaseRecord>>();
+
+  constructor(
+    private readonly store: KeyValueStore,
+    public readonly driver = "local",
+  ) {}
+
+  get<K extends CollectionName>(collection: K): IRepository<CollectionMap[K]> {
+    if (!this.repos.has(collection)) this.repos.set(collection, new KeyValueRepository(collection, this.store));
+    return this.repos.get(collection) as unknown as IRepository<CollectionMap[K]>;
+  }
+
+  invalidateAll() {
+    this.repos.forEach((r) => r.invalidate());
+  }
+
+  /** Remove every collection written by this factory (used by "Reset demo data"). */
+  clear() {
+    this.store.keys().filter((k) => k.startsWith(PREFIX)).forEach((k) => this.store.remove(k));
+    this.invalidateAll();
+  }
+}
