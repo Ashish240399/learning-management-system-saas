@@ -114,6 +114,8 @@ These map 1:1 to SQL tables when moving to a database.
 - 16 modules working end-to-end per role, seeded demo data for 3 institutions.
 - Mobile-first: bottom tab bar, slide-in drawer, card lists on phones, PWA manifest.
 - Swappable storage proven with the `api` driver.
+- Teacher double-booking prevention (timetable + subject teacher changes).
+- Result governance: published marks lock; teacher correction requests with admin approval; admin unlock with mandatory reason; full post-publish change history; in-app notifications to admins, teachers and families ("Revised" badge on report cards).
 
 ### Phase 2 — Real backend
 1. PostgreSQL + Prisma (or Drizzle): implement `PrismaRepositoryFactory`, return it from `src/server/data-source.ts`.

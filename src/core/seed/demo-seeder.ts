@@ -345,6 +345,23 @@ export class DemoSeeder {
       }
       await this.repos.get("exams").createMany(exams);
       await this.repos.get("examResults").createMany(results);
+
+      // Demo: one pending correction on a published (locked) exam, awaiting the admin.
+      if (bp.demoStudentEmail) {
+        const exam = exams[0];
+        const result = results.find((x) => x.examId === exam.id && x.studentId !== students[0].id);
+        if (result) {
+          const newMarks = Math.min(exam.maxMarks!, result.marks + 4);
+          await this.repos.get("markCorrections").create({
+            ...base, examId: exam.id!, studentId: result.studentId, oldMarks: result.marks, newMarks,
+            reason: "Totalling error — question 7 was marked but not added to the total.", status: "pending", requestedBy: teachers[0].id,
+          });
+          await this.repos.get("notifications").create({
+            ...base, userId: adminId, kind: "correction", read: false, link: "/app/exams",
+            title: "Mark correction requested", body: `${teachers[0].name} asked to change a mark in "${subjects[0].name} — ${exam.name}" (${result.marks} → ${newMarks}).`,
+          });
+        }
+      }
     }
 
     // Portfolio

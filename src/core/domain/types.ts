@@ -180,6 +180,8 @@ export interface Exam extends TenantRecord {
   date: ISODate;
   maxMarks: number;
   status: "scheduled" | "completed" | "published";
+  /** Published results are locked; an admin can temporarily unlock them for editing. */
+  editUnlocked?: boolean;
 }
 
 export interface ExamResult extends TenantRecord {
@@ -187,6 +189,32 @@ export interface ExamResult extends TenantRecord {
   studentId: ID;
   marks: number;
   remarks?: string;
+}
+
+/** A teacher's request to change a mark on a published (locked) exam. */
+export interface MarkCorrection extends TenantRecord {
+  examId: ID;
+  studentId: ID;
+  oldMarks: number | null;
+  newMarks: number;
+  reason: string;
+  status: "pending" | "approved" | "rejected";
+  requestedBy: ID;
+  reviewedBy?: ID;
+  reviewedAt?: ISODateTime;
+  reviewNote?: string;
+}
+
+/** Audit log entry for every mark change made after results were published. */
+export interface MarkChange extends TenantRecord {
+  examId: ID;
+  studentId: ID;
+  oldMarks: number | null;
+  newMarks: number | null;
+  reason: string;
+  changedBy: ID;
+  source: "correction" | "unlocked_edit";
+  correctionId?: ID;
 }
 
 export interface PortfolioPost extends TenantRecord {
@@ -212,6 +240,15 @@ export interface Announcement extends TenantRecord {
   pinned: boolean;
   authorId?: ID;
   publishedAt: ISODateTime;
+}
+
+export interface AppNotification extends TenantRecord {
+  userId: ID;
+  title: string;
+  body: string;
+  link?: string;
+  kind: "result" | "correction" | "info";
+  read: boolean;
 }
 
 export interface Message extends TenantRecord {
@@ -278,6 +315,9 @@ export interface CollectionMap {
   submissions: Submission;
   exams: Exam;
   examResults: ExamResult;
+  markCorrections: MarkCorrection;
+  markHistory: MarkChange;
+  notifications: AppNotification;
   portfolio: PortfolioPost;
   announcements: Announcement;
   messages: Message;
@@ -289,5 +329,5 @@ export interface CollectionMap {
 export type CollectionName = keyof CollectionMap;
 export const COLLECTIONS: CollectionName[] = [
   "institutions", "users", "classes", "subjects", "attendance", "timetable", "units", "assignments",
-  "submissions", "exams", "examResults", "portfolio", "announcements", "messages", "invoices", "books", "loans", "admissions",
+  "submissions", "exams", "examResults", "markCorrections", "markHistory", "notifications", "portfolio", "announcements", "messages", "invoices", "books", "loans", "admissions",
 ];

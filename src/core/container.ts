@@ -14,6 +14,8 @@ import { AssignmentService, ExamResultService, ExamService, GradebookService, Po
 import { AdmissionService, AnnouncementService, FeeService, LibraryService, LoanService, MessageService } from "./services/operations.service";
 import { PlatformService, ReportService } from "./services/analytics.service";
 import { SchedulingService } from "./services/scheduling.service";
+import { NotificationService } from "./services/notification.service";
+import { MarkCorrectionService, MarkHistoryService, ResultControlService } from "./services/result-control.service";
 import { DemoSeeder } from "./seed/demo-seeder";
 
 export type DataDriver = "local" | "memory" | "api";
@@ -42,6 +44,8 @@ export class ServiceContainer {
   readonly assignments: AssignmentService;
   readonly gradebook: GradebookService;
   readonly exams: ExamService;
+  readonly notifications: NotificationService;
+  readonly results: ResultControlService;
   readonly portfolio: PortfolioService;
   readonly announcements: AnnouncementService;
   readonly messages: MessageService;
@@ -73,6 +77,11 @@ export class ServiceContainer {
     this.assignments = new AssignmentService(r.get("assignments"), events, tenant, this.submissions);
     this.gradebook = new GradebookService(this.assignments, this.submissions);
     this.exams = new ExamService(r.get("exams"), events, tenant, new ExamResultService(r.get("examResults"), events, tenant));
+    this.notifications = new NotificationService(r.get("notifications"), events, tenant);
+    this.results = new ResultControlService(
+      this.exams, new MarkCorrectionService(r.get("markCorrections"), events, tenant), new MarkHistoryService(r.get("markHistory"), events, tenant),
+      this.notifications, r.get("users"), tenant, this.subjects,
+    );
     this.portfolio = new PortfolioService(r.get("portfolio"), events, tenant);
     this.announcements = new AnnouncementService(r.get("announcements"), events, tenant);
     this.messages = new MessageService(r.get("messages"), events, tenant);

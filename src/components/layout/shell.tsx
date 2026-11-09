@@ -128,11 +128,12 @@ function UserMenu() {
  *  • ≥ lg: fixed sidebar
  *  • < lg: top bar with a slide-in drawer + bottom tab bar for the main destinations
  */
-export function Shell({ groups, tabs, brand, banner, children }: {
+export function Shell({ groups, tabs, brand, banner, headerActions, children }: {
   groups: NavGroup[];
   tabs: NavItem[];
   brand: React.ReactNode;
   banner?: React.ReactNode;
+  headerActions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -171,6 +172,7 @@ export function Shell({ groups, tabs, brand, banner, children }: {
           </Button>
           <div className="min-w-0 flex-1 lg:hidden">{brand}</div>
           <div className="hidden flex-1 lg:block" />
+          {headerActions}
           <ThemeToggle />
           <UserMenu />
         </header>

@@ -138,19 +138,30 @@ export class ExamService extends TenantCrudService<Exam> {
     return this.results.list({ where: { examId } });
   }
 
-  /** Save marks for many students at once. */
-  async recordMarks(examId: ID, marks: Record<ID, number | null>) {
+  /**
+   * Save marks for many students at once. Published exams are locked unless an
+   * admin unlocked them; `bypassLock` is reserved for ResultControlService
+   * (approved corrections), which records an audit entry for every change.
+   */
+  async recordMarks(examId: ID, marks: Record<ID, number | null>, opts: { bypassLock?: boolean } = {}) {
     const exam = await this.get(examId);
+    if (exam.status === "published" && !exam.editUnlocked && !opts.bypassLock) {
+      throw new ValidationError("Results are published and locked. Request a correction instead.");
+    }
+    // Validate everything first so a bad value never leaves a half-saved sheet.
+    for (const value of Object.values(marks)) {
+      if (value !== null && (Number.isNaN(value) || value < 0 || value > exam.maxMarks)) throw new ValidationError(`Marks must be between 0 and ${exam.maxMarks}`);
+    }
     const existing = await this.resultsFor(examId);
     for (const [studentId, value] of Object.entries(marks)) {
       const current = existing.find((r) => r.studentId === studentId);
-      if (value === null || Number.isNaN(value)) {
+      if (value === null) {
         if (current) await this.results.remove(current.id);
         continue;
       }
-      if (value < 0 || value > exam.maxMarks) throw new ValidationError(`Marks must be between 0 and ${exam.maxMarks}`);
-      if (current) await this.results.update(current.id, { marks: value });
-      else await this.results.create({ examId, studentId, marks: value });
+      if (current) {
+        if (current.marks !== value) await this.results.update(current.id, { marks: value });
+      } else await this.results.create({ examId, studentId, marks: value });
     }
     if (exam.status === "scheduled") await this.update(examId, { status: "completed" });
   }

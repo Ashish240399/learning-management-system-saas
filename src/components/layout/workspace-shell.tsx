@@ -10,6 +10,7 @@ import { FullScreenLoader } from "@/components/shared/loading";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
 import { useApp } from "@/providers/app-provider";
+import { NotificationBell } from "@/components/workspace/notification-bell";
 import { MODULE_UI } from "@/config/module-ui";
 import { MODULE_CATEGORIES, ModuleCatalog } from "@/core/modules/catalog";
 import type { ModuleCategory, ModuleId, Role } from "@/core/domain/types";
@@ -85,7 +86,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   ) : null;
 
   return (
-    <Shell groups={nav.groups} tabs={nav.tabs} brand={brand} banner={banner}>
+    <Shell groups={nav.groups} tabs={nav.tabs} brand={brand} banner={banner} headerActions={<NotificationBell />}>
       {blocked || settingsBlocked ? (
         <EmptyState
           icon={Lock}
