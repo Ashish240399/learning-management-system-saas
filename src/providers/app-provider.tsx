@@ -13,6 +13,7 @@ import type { SessionState } from "@/core/services/auth.service";
 import type { ModuleId } from "@/core/domain/types";
 import { ModuleCatalog } from "@/core/modules/catalog";
 import { KeyValueRepositoryFactory } from "@/core/repositories/key-value-repository";
+import { quickDemoEnabled } from "@/core/data-driver";
 
 interface AppContextValue {
   services: ServiceContainer;
@@ -49,10 +50,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       current = await primaryServices.auth.login(email, password);
     } catch (error) {
-      // In development, accounts created from the Quick Demo workspace live
+      // Accounts created from the Quick Demo workspace live
       // in its isolated local store rather than the API database. Let those
       // accounts use the regular email/password form too.
-      if (process.env.NODE_ENV === "production" || !(error instanceof Error) || error.message !== "Invalid email or password") {
+      if (!quickDemoEnabled() || !(error instanceof Error) || error.message !== "Invalid email or password") {
         throw error;
       }
       const demoServices = getQuickDemoContainer();
@@ -72,7 +73,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [services]);
 
   const signInToQuickDemo = React.useCallback(async (email: string, password?: string) => {
-    if (process.env.NODE_ENV === "production") throw new Error("Quick demo sign-in is disabled in production");
+    if (!quickDemoEnabled()) throw new Error("Quick demo sign-in is disabled");
     const demoServices = getQuickDemoContainer();
     await demoServices.bootstrap();
     const normalizedEmail = email.trim().toLowerCase();

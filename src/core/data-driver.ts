@@ -16,3 +16,12 @@ export function resolveDataDriver(): DataDriver {
 export function isApiDriver() {
   return resolveDataDriver() === "api";
 }
+
+/**
+ * Quick demo: sample schools seeded into the visitor's own browser storage.
+ * It never reads or writes the server database, so it is safe to offer in
+ * production. Set NEXT_PUBLIC_DISABLE_QUICK_DEMO=true to hide it.
+ */
+export function quickDemoEnabled() {
+  return process.env.NEXT_PUBLIC_DISABLE_QUICK_DEMO !== "true";
+}
