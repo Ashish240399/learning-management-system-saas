@@ -2,6 +2,7 @@ import "server-only";
 import { COLLECTIONS, type CollectionName } from "@/core/domain/types";
 import { DomainError } from "@/core/domain/errors";
 import { isApiDriver } from "@/core/data-driver";
+import { configuredAppOriginValid, trustedOrigins } from "@/server/app-origin";
 import { InMemoryStore } from "@/core/infrastructure/key-value-store";
 import { KeyValueRepositoryFactory } from "@/core/repositories/key-value-repository";
 import type { RepositoryFactory } from "@/core/repositories/repository";
@@ -49,18 +50,11 @@ export function isCollection(name: string): name is CollectionName {
 
 export function apiEnabled() {
   if (process.env.NODE_ENV !== "production") return isApiDriver();
-  const appOrigin = process.env.APP_ORIGIN;
-  let validHttpsOrigin = false;
-  try {
-    const parsed = new URL(appOrigin ?? "");
-    validHttpsOrigin = parsed.protocol === "https:" && parsed.origin === appOrigin;
-  } catch {
-    validHttpsOrigin = false;
-  }
   return isApiDriver() &&
     !!process.env.MONGODB_URI &&
     !!process.env.MONGODB_DATABASE &&
-    validHttpsOrigin;
+    configuredAppOriginValid() &&
+    trustedOrigins().length > 0;
 }
 
 /** Public demo provisioning stays available only in development. */

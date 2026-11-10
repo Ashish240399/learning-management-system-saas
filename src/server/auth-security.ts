@@ -2,6 +2,7 @@ import "server-only";
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scrypt as nodeScrypt, timingSafeEqual } from "node:crypto";
 import { ValidationError } from "@/core/domain/errors";
+import { trustedOrigins } from "@/server/app-origin";
 import type { Collection, Db, Document } from "mongodb";
 import type { Institution, User } from "@/core/domain/types";
 import { getServerRepositories } from "@/server/data-source";
@@ -411,8 +412,7 @@ export function clearAuthCookie(secure = process.env.NODE_ENV === "production") 
 export function sameOriginRequest(request: Request) {
   const origin = request.headers.get("origin");
   if (!origin) return false;
-  const expected = process.env.APP_ORIGIN;
-  if (process.env.NODE_ENV === "production") return !!expected && origin === expected;
+  if (process.env.NODE_ENV === "production") return trustedOrigins().includes(origin);
   try {
     return origin === new URL(request.url).origin;
   } catch {
