@@ -21,7 +21,9 @@ import { DemoSeeder } from "./seed/demo-seeder";
 import { runMigrations } from "./seed/migrations";
 import { SubjectCatalogService, SubjectManagementService } from "./services/subject-management.service";
 
-export type DataDriver = "local" | "memory" | "api";
+import { resolveDataDriver, type DataDriver } from "./data-driver";
+
+export type { DataDriver };
 
 /**
  * Composition root. This is the ONLY place that knows which concrete storage
@@ -214,11 +216,10 @@ export function getActiveContainer() {
   return hasQuickDemoSession() ? getQuickDemoContainer() : getContainer();
 }
 
-/** Browser singleton. Driver is chosen with NEXT_PUBLIC_DATA_DRIVER (default: local). */
+/** Browser singleton. Driver is chosen with NEXT_PUBLIC_DATA_DRIVER (default: local; always api in production). */
 export function getContainer(): ServiceContainer {
   if (!browserContainer) {
-    const driver = (process.env.NEXT_PUBLIC_DATA_DRIVER as DataDriver | undefined) ?? "local";
-    browserContainer = createContainer(driver);
+    browserContainer = createContainer(resolveDataDriver());
   }
   return browserContainer;
 }
