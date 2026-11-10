@@ -15,6 +15,7 @@ import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useApp } from "@/providers/app-provider";
 import { AuthService } from "@/core/services/auth.service";
 import { BRAND } from "@/config/brand";
+import { quickDemoEnabled as isQuickDemoEnabled } from "@/core/data-driver";
 
 const DEMO_ACCOUNTS = [
   { group: "Platform", email: "super@campusly.app", label: "Platform owner", hint: "Onboard institutions & assign modules" },
@@ -40,7 +41,7 @@ export default function LoginPage() {
   const [resetStatus, setResetStatus] = React.useState<string | null>(null);
   const [resetError, setResetError] = React.useState<string | null>(null);
   const [resetBusy, setResetBusy] = React.useState(false);
-  const quickDemoEnabled = process.env.NODE_ENV !== "production";
+  const quickDemoEnabled = isQuickDemoEnabled();
 
   React.useEffect(() => {
     if (ready && session) router.replace(session.user.mustChangePassword ? AuthService.passwordSetupFor(session.user.role) : AuthService.homeFor(session.user.role));
