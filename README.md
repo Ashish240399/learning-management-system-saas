@@ -10,6 +10,17 @@ Built with **Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v
 
 > See [`docs/PLANNING.md`](docs/PLANNING.md) for the product research, module catalog, architecture and roadmap.
 
+## Product demo
+
+**Live demo:** https://campusly-lms.vercel.app → **Open demo** → pick a persona (no sign-up needed).
+
+[![Campusly demo video](docs/demo/demo-preview.jpg)](docs/demo/Campusly-Demo-All-Roles.mp4)
+
+- **Videos:** [all roles](docs/demo/Campusly-Demo-All-Roles.mp4) (6 min), or one role at a time: [school admin](docs/demo/Campusly-Demo-1-School-Admin.mp4), [teacher](docs/demo/Campusly-Demo-2-Teacher.mp4), [student](docs/demo/Campusly-Demo-3-Student.mp4), [parent](docs/demo/Campusly-Demo-4-Parent.mp4)
+- **Usage guide (PDF):** [Campusly-Usage-Guide.pdf](docs/demo/Campusly-Usage-Guide.pdf), with click-by-click steps for every role, such as adding teachers and students, taking attendance and turning in homework
+
+More details in [`docs/demo`](docs/demo/README.md).
+
 ## Quick start
 
 ```bash
@@ -17,7 +28,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 → **Open demo**. The built-in sample accounts are for local development only and use the password `demo123`:
+Open http://localhost:3000 → **Open demo**. The built-in sample accounts use the password `demo123`. The Quick demo access personas also work on production deployments, because their data stays in the visitor's browser:
 
 | Persona | Email |
 |---|---|
