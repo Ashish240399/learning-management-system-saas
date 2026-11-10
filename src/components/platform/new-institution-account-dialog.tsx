@@ -114,95 +114,95 @@ export function NewInstitutionAccountDialog() {
       <SheetTrigger asChild>
         <Button><Plus /> New institution</Button>
       </SheetTrigger>
-      <SheetContent className="w-full max-w-3xl gap-4 overflow-y-auto p-6 sm:max-w-3xl">
+      <SheetContent className="w-full max-w-3xl gap-0 p-0 sm:max-w-3xl">
         {!created ? (
           <>
-            <SheetHeader className="p-0 text-left">
+            <SheetHeader className="border-b p-6 pr-12 text-left">
               <SheetTitle>Create an institution</SheetTitle>
               <SheetDescription>
                 Set up a regular institution and its administrator. This account stays in the configured storage and is not deleted after a demo period.
               </SheetDescription>
             </SheetHeader>
-            <form onSubmit={submit} className="grid gap-5">
-              <section className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-1.5 sm:col-span-2">
-                  <Label htmlFor="institution-name">Institution name</Label>
-                  <Input id="institution-name" value={form.name} onChange={(event) => update("name", event.target.value)} minLength={2} maxLength={100} required />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="institution-type">Use case</Label>
-                  <Select value={form.type} onValueChange={chooseUseCase}>
-                    <SelectTrigger id="institution-type"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {USE_CASES.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="institution-plan">Plan</Label>
-                  <Select value={form.plan} onValueChange={choosePlan}>
-                    <SelectTrigger id="institution-plan"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {PLANS.map((plan) => <SelectItem key={plan.id} value={plan.id}>{plan.name} · ₹{plan.pricePerStudent}/student</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="institution-contact-email">Contact email</Label>
-                  <Input id="institution-contact-email" type="email" value={form.contactEmail} onChange={(event) => update("contactEmail", event.target.value)} required />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="institution-phone">Phone</Label>
-                  <Input id="institution-phone" type="tel" value={form.phone ?? ""} onChange={(event) => update("phone", event.target.value)} />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="institution-city">City</Label>
-                  <Input id="institution-city" value={form.city ?? ""} onChange={(event) => update("city", event.target.value)} />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="institution-country">Country</Label>
-                  <Input id="institution-country" value={form.country ?? ""} onChange={(event) => update("country", event.target.value)} />
-                </div>
-                <div className="grid gap-1.5 sm:col-span-2">
-                  <Label htmlFor="institution-curriculum">Curriculum / board</Label>
-                  <Input id="institution-curriculum" value={form.curriculum ?? ""} onChange={(event) => update("curriculum", event.target.value)} placeholder="e.g. CBSE, IB, State Board" />
-                </div>
-              </section>
+            <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+              <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto p-6">
+                <section className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-1.5 sm:col-span-2">
+                    <Label htmlFor="institution-name">Institution name</Label>
+                    <Input id="institution-name" value={form.name} onChange={(event) => update("name", event.target.value)} minLength={2} maxLength={100} required />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="institution-type">Use case</Label>
+                    <Select value={form.type} onValueChange={chooseUseCase}>
+                      <SelectTrigger id="institution-type"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {USE_CASES.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="institution-plan">Plan</Label>
+                    <Select value={form.plan} onValueChange={choosePlan}>
+                      <SelectTrigger id="institution-plan"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {PLANS.map((plan) => <SelectItem key={plan.id} value={plan.id}>{plan.name} · ₹{plan.pricePerStudent}/student</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="institution-contact-email">Contact email</Label>
+                    <Input id="institution-contact-email" type="email" value={form.contactEmail} onChange={(event) => update("contactEmail", event.target.value)} required />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="institution-phone">Phone</Label>
+                    <Input id="institution-phone" type="tel" value={form.phone ?? ""} onChange={(event) => update("phone", event.target.value)} />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="institution-city">City</Label>
+                    <Input id="institution-city" value={form.city ?? ""} onChange={(event) => update("city", event.target.value)} />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="institution-country">Country</Label>
+                    <Input id="institution-country" value={form.country ?? ""} onChange={(event) => update("country", event.target.value)} />
+                  </div>
+                  <div className="grid gap-1.5 sm:col-span-2">
+                    <Label htmlFor="institution-curriculum">Curriculum / board</Label>
+                    <Input id="institution-curriculum" value={form.curriculum ?? ""} onChange={(event) => update("curriculum", event.target.value)} placeholder="e.g. CBSE, IB, State Board" />
+                  </div>
+                </section>
 
-              <section className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <h3 className="text-sm font-semibold">First administrator</h3>
-                  <p className="text-muted-foreground text-xs">They must use the temporary password to set a permanent one within 3 days before using the workspace.</p>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="institution-admin-name">Admin name</Label>
-                  <Input id="institution-admin-name" value={form.adminName} onChange={(event) => update("adminName", event.target.value)} minLength={2} required />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="institution-admin-email">Admin email</Label>
-                  <Input id="institution-admin-email" type="email" value={form.adminEmail} onChange={(event) => update("adminEmail", event.target.value)} required />
-                </div>
-                <div className="grid gap-1.5 sm:col-span-2">
-                  <Label htmlFor="institution-admin-password">Temporary password</Label>
-                  <Input id="institution-admin-password" type="password" value={form.adminPassword} onChange={(event) => update("adminPassword", event.target.value)} minLength={12} maxLength={128} autoComplete="new-password" required />
-                </div>
-              </section>
+                <section className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <h3 className="text-sm font-semibold">First administrator</h3>
+                    <p className="text-muted-foreground text-xs">They must use the temporary password to set a permanent one within 3 days before using the workspace.</p>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="institution-admin-name">Admin name</Label>
+                    <Input id="institution-admin-name" value={form.adminName} onChange={(event) => update("adminName", event.target.value)} minLength={2} required />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="institution-admin-email">Admin email</Label>
+                    <Input id="institution-admin-email" type="email" value={form.adminEmail} onChange={(event) => update("adminEmail", event.target.value)} required />
+                  </div>
+                  <div className="grid gap-1.5 sm:col-span-2">
+                    <Label htmlFor="institution-admin-password">Temporary password</Label>
+                    <Input id="institution-admin-password" type="password" value={form.adminPassword} onChange={(event) => update("adminPassword", event.target.value)} minLength={12} maxLength={128} autoComplete="new-password" required />
+                  </div>
+                </section>
 
-              <section className="grid gap-3 border-t pt-4">
-                <div>
-                  <h3 className="text-sm font-semibold">Modules ({form.modules.length})</h3>
-                  <p className="text-muted-foreground text-xs">The {ModuleCatalog.template(form.type).name} template is preselected. Core modules and dependencies are handled automatically.</p>
-                </div>
-                <div className="max-h-72 overflow-y-auto pr-1">
+                <section className="grid gap-3 border-t pt-4">
+                  <div>
+                    <h3 className="text-sm font-semibold">Modules ({form.modules.length})</h3>
+                    <p className="text-muted-foreground text-xs">The {ModuleCatalog.template(form.type).name} template is preselected. Core modules and dependencies are handled automatically.</p>
+                  </div>
                   <ModulePicker
                     plan={form.plan}
                     value={form.modules}
                     onToggle={(id, enabled) => update("modules", ModuleCatalog.toggle(form.modules, id, enabled))}
                   />
-                </div>
-              </section>
+                </section>
+              </div>
 
-              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <div className="bg-background flex shrink-0 flex-col-reverse gap-2 border-t px-6 py-4 sm:flex-row sm:justify-end">
                 <Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button>
                 <Button type="submit" disabled={pending || form.name.trim().length < 2 || !form.adminName.trim() || !form.adminEmail.trim() || form.adminPassword.length < 12 || form.adminPassword.length > 128}>
                   {pending ? <Loader2 className="animate-spin" /> : <Building2 />}
@@ -212,8 +212,8 @@ export function NewInstitutionAccountDialog() {
             </form>
           </>
         ) : (
-          <>
-            <SheetHeader className="p-0 text-left">
+          <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-6">
+            <SheetHeader className="p-0 pr-8 text-left">
               <SheetTitle>{created.institution.name} is ready</SheetTitle>
                 <SheetDescription>
                 {services.isEphemeralDemo
@@ -238,7 +238,7 @@ export function NewInstitutionAccountDialog() {
               )}
               <Button onClick={() => close(false)}>Done</Button>
             </div>
-          </>
+          </div>
         )}
       </SheetContent>
     </Sheet>
