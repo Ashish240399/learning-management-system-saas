@@ -8,7 +8,7 @@ role-aware, mobile-friendly workspace.
 
 Built with **Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS v4 · shadcn/ui (Radix) · Recharts · Zod**.
 
-> See [`docs/PLANNING.md`](docs/PLANNING.md) for the product research, module catalog, architecture and roadmap.
+> See [`docs/PLANNING.md`](docs/PLANNING.md) for the product research, module catalog, architecture and roadmap, and [`docs/TECHNICAL_REFERENCE.md`](docs/TECHNICAL_REFERENCE.md) for the full technical reference (roles, data model, APIs, security, and a blueprint for reusing the platform as an HRMS).
 
 ## Product demo
 
