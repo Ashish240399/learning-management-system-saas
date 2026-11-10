@@ -51,9 +51,10 @@ export class PeopleService extends CrudService<User> {
   }
 
   async childrenOf(parentId: ID): Promise<PublicUser[]> {
+    const institutionId = this.tenant.require();
     const parent = await this.repo.findById(parentId);
-    if (!parent?.childIds?.length) return [];
-    const kids = await this.repo.findAll({ where: { id: parent.childIds } });
+    if (parent?.institutionId !== institutionId || !parent.childIds?.length) return [];
+    const kids = await this.repo.findAll({ where: { id: parent.childIds, institutionId } });
     return kids.map(toPublicUser);
   }
 

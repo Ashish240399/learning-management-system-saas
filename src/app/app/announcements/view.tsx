@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/shared/page-header";
 import { PageSkeleton } from "@/components/shared/loading";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PaginatedItems } from "@/components/shared/paginated-items";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { FilterSelect, Toolbar } from "@/components/shared/toolbar";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -43,8 +44,7 @@ export default function AnnouncementsPage() {
         </Toolbar>
       )}
       {!rows.length && <EmptyState icon={Megaphone} title="No announcements" />}
-      <div className="grid gap-3">
-        {rows.map((a) => (
+      <PaginatedItems items={rows} getKey={(a) => a.id} className="grid gap-3" renderItem={(a) => (
           <Card key={a.id} className={cn("gap-3 p-4 sm:p-5", a.pinned && "border-primary/40 bg-primary/[0.03]")}>
             <div className="flex items-start gap-3">
               <UserAvatar name={scope.personName(a.authorId)} />
@@ -72,8 +72,7 @@ export default function AnnouncementsPage() {
               )}
             </div>
           </Card>
-        ))}
-      </div>
+      )} />
       <FormDialog
         open={open}
         onOpenChange={setOpen}

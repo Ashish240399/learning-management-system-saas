@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { PageHeader } from "@/components/shared/page-header";
 import { PageSkeleton } from "@/components/shared/loading";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PaginatedItems } from "@/components/shared/paginated-items";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { ConfirmAction } from "@/components/shared/confirm-button";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -93,8 +94,7 @@ export default function ClassesPage() {
         </TabsContent>
         <TabsContent value="sections">
       {!classes.length && <EmptyState title="No classes yet" description="Create your first class to start adding students and subjects." />}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {classes.map((c) => {
+      <PaginatedItems items={classes} apiPage={{ collection: "classes", query: { orderBy: { field: "name", direction: "asc" } } }} getKey={(c) => c.id} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" renderItem={(c) => {
           const students = scope.students.filter((s) => s.classId === c.id);
           const subjects = scope.subjects.filter((s) => s.classId === c.id);
           const homeroom = c.homeroomTeacherId ? scope.people.get(c.homeroomTeacherId) : undefined;
@@ -209,8 +209,7 @@ export default function ClassesPage() {
               </CardContent>
             </Card>
           );
-        })}
-      </div>
+      }} />
         </TabsContent>
       </Tabs>
 

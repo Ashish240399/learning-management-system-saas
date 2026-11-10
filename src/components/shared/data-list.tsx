@@ -5,6 +5,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "./empty-state";
+import { PaginationControls } from "./pagination-controls";
+import { DEFAULT_PAGE_SIZE, usePaginatedList } from "@/hooks/use-paginated-list";
+import type { CollectionName } from "@/core/domain/types";
 
 export interface Column<T> {
   key: string;
@@ -21,7 +24,7 @@ export interface Column<T> {
 /**
  * Responsive list: a table on ≥ md screens, stacked cards on phones.
  */
-export function DataList<T>({ rows, columns, getKey, onRowClick, actions, empty, className }: {
+export function DataList<T>({ rows, columns, getKey, onRowClick, actions, empty, className, apiPage }: {
   rows: T[];
   columns: Column<T>[];
   getKey: (row: T) => string;
@@ -29,10 +32,15 @@ export function DataList<T>({ rows, columns, getKey, onRowClick, actions, empty,
   actions?: (row: T) => React.ReactNode;
   empty?: React.ReactNode;
   className?: string;
+  apiPage?: { collection: CollectionName; query?: Record<string, unknown> };
 }) {
-  if (!rows.length) return <>{empty ?? <EmptyState title="Nothing here yet" />}</>;
+  const page = usePaginatedList(rows, DEFAULT_PAGE_SIZE, apiPage);
+
+  if (page.loading) return <p className="text-muted-foreground py-8 text-center text-sm" role="status">Loading records…</p>;
+  if (!page.total) return <>{empty ?? <EmptyState title="Nothing here yet" />}</>;
   const primary = columns.find((c) => c.primary) ?? columns[0];
   const rest = columns.filter((c) => c !== primary && !c.hideOnMobile);
+  const visibleRows = page.items;
   return (
     <div className={className}>
       <Card className="hidden gap-0 overflow-hidden py-0 md:flex">
@@ -48,7 +56,7 @@ export function DataList<T>({ rows, columns, getKey, onRowClick, actions, empty,
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.map((row) => (
+            {visibleRows.map((row) => (
               <TableRow key={getKey(row)} className={cn(onRowClick && "cursor-pointer")} onClick={() => onRowClick?.(row)}>
                 {columns.map((c) => (
                   <TableCell key={c.key} className={cn(c.align === "right" && "text-right", c.className)}>
@@ -67,7 +75,7 @@ export function DataList<T>({ rows, columns, getKey, onRowClick, actions, empty,
       </Card>
 
       <div className="grid gap-2 md:hidden">
-        {rows.map((row) => (
+        {visibleRows.map((row) => (
           <Card key={getKey(row)} className={cn("gap-3 p-4", onRowClick && "active:bg-muted/60 cursor-pointer")} onClick={() => onRowClick?.(row)}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1 font-medium">{primary.cell(row)}</div>
@@ -86,6 +94,7 @@ export function DataList<T>({ rows, columns, getKey, onRowClick, actions, empty,
           </Card>
         ))}
       </div>
+      <PaginationControls {...page} className="mt-4" />
     </div>
   );
 }

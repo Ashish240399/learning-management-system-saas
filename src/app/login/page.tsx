@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -24,32 +25,64 @@ const DEMO_ACCOUNTS = [
   { group: "Other institutions", email: "admin@littlesprouts.edu", label: "Preschool admin", hint: "Little Sprouts · Growth" },
   { group: "Other institutions", email: "admin@apex.edu", label: "Coaching admin", hint: "Apex Academy · Trial" },
 ];
+const QUICK_DEMO_ACCOUNTS = DEMO_ACCOUNTS.filter((account) => account.email !== "super@campusly.app");
 
 export default function LoginPage() {
-  const { services, session, ready } = useApp();
+  const { session, ready, signIn, signInToQuickDemo, services } = useApp();
   const router = useRouter();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [selectedQuickDemoEmail, setSelectedQuickDemoEmail] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<string | null>(null);
+  const [resetOpen, setResetOpen] = React.useState(false);
+  const [resetEmail, setResetEmail] = React.useState("");
+  const [resetStatus, setResetStatus] = React.useState<string | null>(null);
+  const [resetError, setResetError] = React.useState<string | null>(null);
+  const [resetBusy, setResetBusy] = React.useState(false);
+  const quickDemoEnabled = process.env.NODE_ENV !== "production";
 
   React.useEffect(() => {
-    if (ready && session) router.replace(AuthService.homeFor(session.user.role));
+    if (ready && session) router.replace(session.user.mustChangePassword ? AuthService.passwordSetupFor(session.user.role) : AuthService.homeFor(session.user.role));
   }, [ready, session, router]);
 
-  const login = async (e: string, p: string) => {
+  const login = async (e: string, p: string, quickDemo = false) => {
     setBusy(e);
     setError(null);
     try {
-      const s = await services.auth.login(e, p);
-      router.push(AuthService.homeFor(s.user.role));
+      const useQuickDemo = quickDemo || (quickDemoEnabled && selectedQuickDemoEmail === e.trim().toLowerCase());
+      const s = useQuickDemo ? await signInToQuickDemo(e, quickDemo ? undefined : p) : await signIn(e, p);
+      router.push(s.user.mustChangePassword ? AuthService.passwordSetupFor(s.user.role) : AuthService.homeFor(s.user.role));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      if (quickDemo && quickDemoEnabled) {
+        const normalizedEmail = e.trim().toLowerCase();
+        setSelectedQuickDemoEmail(normalizedEmail);
+        setEmail(e);
+        setPassword("");
+        setError(err instanceof Error ? err.message : "Quick demo sign-in failed");
+      } else {
+        setError(err instanceof Error ? err.message : "Login failed");
+      }
+    } finally {
       setBusy(null);
     }
   };
 
-  const groups = [...new Set(DEMO_ACCOUNTS.map((a) => a.group))];
+  const requestPasswordReset = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setResetBusy(true);
+    setResetError(null);
+    try {
+      await services.auth.requestPasswordReset(resetEmail);
+      setResetStatus("If an account matches that email, the reset request was recorded. Contact your institution administrator or platform support to receive a replacement temporary password in person.");
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : "Could not submit the request. Try again later.");
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const groups = [...new Set(QUICK_DEMO_ACCOUNTS.map((a) => a.group))];
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-2">
@@ -63,7 +96,7 @@ export default function LoginPage() {
           <h2 className="text-4xl font-bold tracking-tight text-balance">Plan, teach, assess and run your institution — from any device.</h2>
           <p className="text-primary-foreground/80 max-w-md">{BRAND.tagline}. Each institution only sees the modules it subscribed to.</p>
         </div>
-        <p className="text-primary-foreground/60 relative text-xs">Demo password for every account: demo123</p>
+        {quickDemoEnabled && <p className="text-primary-foreground/60 relative text-xs">Demo password for every account: demo123</p>}
       </div>
 
       <div className="flex flex-col">
@@ -90,7 +123,11 @@ export default function LoginPage() {
                 >
                   <div className="grid gap-1.5">
                     <Label htmlFor="email">Email</Label>
-                    <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@school.edu" required />
+                    <Input id="email" type="email" autoComplete="email" value={email} onChange={(e) => {
+                      const value = e.target.value;
+                      setEmail(value);
+                      if (selectedQuickDemoEmail !== value.trim().toLowerCase()) setSelectedQuickDemoEmail(null);
+                    }} placeholder="you@school.edu" required />
                   </div>
                   <div className="grid gap-1.5">
                     <Label htmlFor="password">Password</Label>
@@ -101,21 +138,28 @@ export default function LoginPage() {
                     {busy === email && <Loader2 className="animate-spin" />}
                     Sign in
                   </Button>
+                  <button
+                    type="button"
+                    className="text-primary justify-self-center text-sm underline-offset-4 hover:underline"
+                    onClick={() => { setResetEmail(email); setResetStatus(null); setResetError(null); setResetOpen(true); }}
+                  >
+                    Forgot your password?
+                  </button>
                 </form>
               </CardContent>
             </Card>
 
-            <div className="space-y-4">
+            {quickDemoEnabled && <div className="space-y-4">
               <p className="text-muted-foreground text-center text-xs font-medium uppercase tracking-wider">Quick demo access</p>
               {groups.map((g) => (
                 <div key={g} className="space-y-2">
                   <p className="text-sm font-medium">{g}</p>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {DEMO_ACCOUNTS.filter((a) => a.group === g).map((a) => (
+                    {QUICK_DEMO_ACCOUNTS.filter((a) => a.group === g).map((a) => (
                       <button
                         key={a.email}
                         disabled={!!busy || !ready}
-                        onClick={() => void login(a.email, "demo123")}
+                        onClick={() => void login(a.email, "", true)}
                         className="hover:border-primary/50 hover:bg-accent/50 bg-card flex items-center justify-between gap-2 rounded-lg border p-3 text-left transition-colors disabled:opacity-60"
                       >
                         <span className="min-w-0">
@@ -131,10 +175,34 @@ export default function LoginPage() {
               <p className="text-muted-foreground text-center text-xs">
                 <Badge variant="outline">demo123</Badge> is the password for all demo accounts.
               </p>
-            </div>
+            </div>}
           </div>
         </div>
       </div>
+
+      <Dialog open={resetOpen} onOpenChange={setResetOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Request a password reset</DialogTitle>
+            <DialogDescription>Your administrator will prepare a temporary password for you to collect in person.</DialogDescription>
+          </DialogHeader>
+          {resetStatus ? (
+            <div className="grid gap-4">
+              <p className="text-sm">{resetStatus}</p>
+              <Button onClick={() => setResetOpen(false)}>Done</Button>
+            </div>
+          ) : (
+            <form className="grid gap-4" onSubmit={(event) => void requestPasswordReset(event)}>
+              <div className="grid gap-1.5">
+                <Label htmlFor="reset-email">Account email</Label>
+                <Input id="reset-email" type="email" autoComplete="email" value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} required />
+              </div>
+              {resetError && <p className="text-destructive text-sm" role="alert">{resetError}</p>}
+              <Button type="submit" disabled={resetBusy}>{resetBusy ? "Submitting…" : "Request reset"}</Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

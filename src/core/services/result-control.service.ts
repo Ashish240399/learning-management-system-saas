@@ -6,6 +6,7 @@ import type { ExamService } from "./assessment.service";
 import type { SubjectService } from "./academics.service";
 import type { NotificationService } from "./notification.service";
 import type { TenantContext } from "./tenant-context";
+import { remoteCommand } from "./remote-command";
 
 export class MarkCorrectionService extends TenantCrudService<MarkCorrection> {
   protected readonly entityName = "Correction request";
@@ -36,7 +37,12 @@ export class ResultControlService {
     private readonly users: IRepository<User>,
     private readonly tenant: TenantContext,
     private readonly subjects: SubjectService,
+    private readonly remoteApi = false,
   ) {}
+
+  private async apiCommand<T>(action: string, data: Record<string, unknown>): Promise<T> {
+    return remoteCommand<T>("/api/assessment/results", action, data);
+  }
 
   private requireAdmin(actor: Actor) {
     if (actor.role !== "admin") throw new ForbiddenError("Only an administrator can do this");
@@ -80,19 +86,30 @@ export class ResultControlService {
   // ── Publishing & locking ──────────────────────────────────────────────
 
   async publish(examId: ID) {
-    return this.exams.update(examId, { status: "published", editUnlocked: false });
+    if (this.remoteApi) return this.apiCommand<Awaited<ReturnType<ExamService["get"]>>>("publish", { examId });
+    const exam = await this.exams.get(examId);
+    const updated = await this.exams.updateIf(examId, { status: exam.status, editUnlocked: exam.editUnlocked }, { status: "published", editUnlocked: false });
+    if (!updated) throw new ValidationError("This exam changed while results were being published. Try again.");
+    return updated;
   }
 
   async unlock(examId: ID, actor: Actor) {
     this.requireAdmin(actor);
+    if (this.remoteApi) return this.apiCommand<Awaited<ReturnType<ExamService["get"]>>>("unlock", { examId });
     const exam = await this.exams.get(examId);
     if (exam.status !== "published") throw new ValidationError("Only published results are locked");
-    return this.exams.update(examId, { editUnlocked: true });
+    const updated = await this.exams.updateIf(examId, { status: "published", editUnlocked: exam.editUnlocked }, { editUnlocked: true });
+    if (!updated) throw new ValidationError("This exam changed while results were being unlocked. Try again.");
+    return updated;
   }
 
   async lock(examId: ID, actor: Actor) {
     this.requireAdmin(actor);
-    return this.exams.update(examId, { editUnlocked: false });
+    if (this.remoteApi) return this.apiCommand<Awaited<ReturnType<ExamService["get"]>>>("lock", { examId });
+    const exam = await this.exams.get(examId);
+    const updated = await this.exams.updateIf(examId, { status: exam.status, editUnlocked: exam.editUnlocked }, { editUnlocked: false });
+    if (!updated) throw new ValidationError("This exam changed while results were being locked. Try again.");
+    return updated;
   }
 
   // ── Editing ──────────────────────────────────────────────────────────
@@ -103,11 +120,15 @@ export class ResultControlService {
    * reason, and logs every changed mark.
    */
   async saveMarks(examId: ID, marks: Record<ID, number | null>, actor: Actor, opts: { reason?: string; notifyFamilies?: boolean } = {}) {
+    if (this.remoteApi) return this.apiCommand<void>("saveMarks", { examId, marks, reason: opts.reason, notifyFamilies: opts.notifyFamilies });
     const exam = await this.exams.get(examId);
     if (exam.status !== "published") return this.exams.recordMarks(examId, marks);
     if (!exam.editUnlocked) throw new ValidationError("Results are published and locked. Request a correction instead.");
     const reason = opts.reason?.trim();
     if (!reason) throw new ValidationError("Give a reason for changing published marks");
+
+    const stillUnlocked = await this.exams.updateIf(examId, { status: "published", editUnlocked: true }, { editUnlocked: true });
+    if (!stillUnlocked) throw new ValidationError("Results were locked while marks were being saved. Try again.");
 
     const before = await this.currentMarks(examId);
     const changed = Object.entries(marks).filter(([sid, v]) => (before.get(sid) ?? null) !== v);
@@ -122,6 +143,7 @@ export class ResultControlService {
   // ── Corrections ──────────────────────────────────────────────────────
 
   async requestCorrection(input: { examId: ID; studentId: ID; newMarks: number; reason: string }, actor: Actor) {
+    if (this.remoteApi) return this.apiCommand<MarkCorrection>("requestCorrection", input);
     const exam = await this.exams.get(input.examId);
     if (exam.status !== "published") throw new ValidationError("This exam isn't published yet — just edit the marks");
     if (Number.isNaN(input.newMarks) || input.newMarks < 0 || input.newMarks > exam.maxMarks) throw new ValidationError(`Marks must be between 0 and ${exam.maxMarks}`);
@@ -131,7 +153,13 @@ export class ResultControlService {
     const [pending] = await this.corrections.list({ where: { examId: input.examId, studentId: input.studentId, status: "pending" }, limit: 1 });
     if (pending) throw new ValidationError("A correction for this student is already waiting for approval");
 
-    const created = await this.corrections.create({ ...input, reason: input.reason.trim(), oldMarks, status: "pending", requestedBy: actor.id });
+    let created: MarkCorrection;
+    try {
+      created = await this.corrections.create({ ...input, reason: input.reason.trim(), oldMarks, status: "pending", requestedBy: actor.id });
+    } catch (error) {
+      if ((error as { code?: number })?.code === 11000) throw new ValidationError("A correction for this student is already waiting for approval");
+      throw error;
+    }
     const requester = await this.users.findById(actor.id);
     const label = await this.examLabel(input.examId);
     await this.notifications.send(await this.admins(), {
@@ -144,10 +172,19 @@ export class ResultControlService {
   }
 
   async reviewCorrection(id: ID, decision: "approved" | "rejected", actor: Actor, opts: { note?: string; notifyFamily?: boolean } = {}) {
+    if (this.remoteApi) return this.apiCommand<MarkCorrection>("reviewCorrection", { id, decision, note: opts.note, notifyFamily: opts.notifyFamily });
     this.requireAdmin(actor);
     const c = await this.corrections.get(id);
     if (c.status !== "pending") throw new ValidationError("This request has already been reviewed");
     const label = await this.examLabel(c.examId);
+
+    const updated = await this.corrections.updateIf(id, { status: "pending" }, {
+      status: decision,
+      reviewedBy: actor.id,
+      reviewedAt: new Date().toISOString(),
+      reviewNote: opts.note?.trim() || undefined,
+    });
+    if (!updated) throw new ValidationError("This request has already been reviewed");
 
     if (decision === "approved") {
       const current = (await this.currentMarks(c.examId)).get(c.studentId) ?? null;
@@ -158,7 +195,6 @@ export class ResultControlService {
       });
       if (opts.notifyFamily) await this.notifyFamilies(c.examId, [c.studentId]);
     }
-    const updated = await this.corrections.update(id, { status: decision, reviewedBy: actor.id, reviewedAt: new Date().toISOString(), reviewNote: opts.note?.trim() || undefined });
     await this.notifications.send([c.requestedBy], {
       kind: "correction",
       title: `Correction ${decision}`,
@@ -173,14 +209,19 @@ export class ResultControlService {
   }
 
   forExam(examId: ID) {
-    return Promise.all([
-      this.corrections.list({ where: { examId }, orderBy: { field: "createdAt", direction: "desc" } }),
-      this.history.list({ where: { examId }, orderBy: { field: "createdAt", direction: "desc" } }),
-    ]).then(([corrections, history]) => ({ corrections, history }));
+    return (async () => {
+      const corrections = await this.corrections.list({ where: { examId }, orderBy: { field: "createdAt", direction: "desc" } });
+      const history = await this.history.list({ where: { examId }, orderBy: { field: "createdAt", direction: "desc" } });
+      return { corrections, history };
+    })();
   }
 
   /** Remove an exam with its results, corrections and history. */
   async removeExam(examId: ID) {
+    if (this.remoteApi) {
+      await this.apiCommand<void>("removeExam", { examId });
+      return;
+    }
     const { corrections, history } = await this.forExam(examId);
     for (const c of corrections) await this.corrections.remove(c.id);
     for (const h of history) await this.history.remove(h.id);

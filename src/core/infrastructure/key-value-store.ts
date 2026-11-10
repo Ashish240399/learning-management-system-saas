@@ -61,3 +61,68 @@ export class BrowserLocalStorage implements KeyValueStore {
     return Array.from({ length: s.length }, (_, i) => s.key(i)!).filter(Boolean);
   }
 }
+
+/** Isolate one logical store inside a shared key-value backend. */
+export class NamespacedKeyValueStore implements KeyValueStore {
+  constructor(private readonly store: KeyValueStore, private readonly namespace: string) {}
+
+  get(key: string) {
+    return this.store.get(`${this.namespace}${key}`);
+  }
+
+  set(key: string, value: string) {
+    this.store.set(`${this.namespace}${key}`, value);
+  }
+
+  remove(key: string) {
+    this.store.remove(`${this.namespace}${key}`);
+  }
+
+  keys() {
+    return this.store.keys()
+      .filter((key) => key.startsWith(this.namespace))
+      .map((key) => key.slice(this.namespace.length));
+  }
+}
+
+/** Legacy tab storage, used only to migrate quick demo data from older app versions. */
+export class BrowserSessionStorage implements KeyValueStore {
+  private readonly fallback = new InMemoryStore();
+
+  private get storage(): Storage | null {
+    try {
+      return typeof window !== "undefined" ? window.sessionStorage : null;
+    } catch {
+      return null;
+    }
+  }
+
+  get(key: string) {
+    const storage = this.storage;
+    return storage ? storage.getItem(key) : this.fallback.get(key);
+  }
+
+  set(key: string, value: string) {
+    const storage = this.storage;
+    if (storage) {
+      try {
+        storage.setItem(key, value);
+      } catch (error) {
+        console.error("[storage] session storage is unavailable, falling back to memory", error);
+        this.fallback.set(key, value);
+      }
+    } else this.fallback.set(key, value);
+  }
+
+  remove(key: string) {
+    const storage = this.storage;
+    if (storage) storage.removeItem(key);
+    else this.fallback.remove(key);
+  }
+
+  keys() {
+    const storage = this.storage;
+    if (!storage) return this.fallback.keys();
+    return Array.from({ length: storage.length }, (_, index) => storage.key(index)!).filter(Boolean);
+  }
+}

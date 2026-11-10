@@ -9,6 +9,8 @@ import { FilterSelect, SearchInput, Toolbar } from "@/components/shared/toolbar"
 import { PageSkeleton } from "@/components/shared/loading";
 import { InstitutionMark } from "@/components/layout/brand-mark";
 import { NewInstitutionDialog } from "@/components/platform/new-institution-dialog";
+import { NewInstitutionAccountDialog } from "@/components/platform/new-institution-account-dialog";
+import { Button } from "@/components/ui/button";
 import { useLiveQuery } from "@/hooks/use-live-query";
 import { ModuleCatalog } from "@/core/modules/catalog";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -27,7 +29,16 @@ export default function InstitutionsPage() {
 
   return (
     <>
-      <PageHeader title="Institutions" description="Onboard customers and decide which modules each one receives." actions={<NewInstitutionDialog />} />
+      <PageHeader
+        title="Institutions"
+        description="Onboard customers and decide which modules each one receives."
+        actions={(
+          <div className="flex flex-wrap justify-end gap-2">
+            <NewInstitutionAccountDialog />
+            <NewInstitutionDialog trigger={<Button variant="outline">New demo school</Button>} />
+          </div>
+        )}
+      />
       <Toolbar>
         <SearchInput value={q} onChange={setQ} placeholder="Search institutions…" />
         <FilterSelect

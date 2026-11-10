@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { PageHeader } from "@/components/shared/page-header";
 import { PageSkeleton } from "@/components/shared/loading";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PaginatedItems } from "@/components/shared/paginated-items";
 import { StatusBadge, humanize } from "@/components/shared/status-badge";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { FilterSelect, Toolbar } from "@/components/shared/toolbar";
@@ -61,8 +62,7 @@ function StaffView({ scope, assignments, submissions }: { scope: Scope; assignme
         <FilterSelect value={classFilter} onChange={setClassFilter} options={[{ value: "all", label: "All classes" }, ...classes.map((c) => ({ value: c, label: scope.classLabel(c) }))]} />
       </Toolbar>
       {!rows.length && <EmptyState icon={ClipboardList} title="No assignments yet" description="Create your first assignment for a class." />}
-      <div className="grid gap-3">
-        {rows.map((a) => {
+      <PaginatedItems items={rows} apiPage={{ collection: "assignments", query: { where: classFilter === "all" ? undefined : { classId: classFilter }, orderBy: { field: "dueDate", direction: "desc" } } }} getKey={(a) => a.id} className="grid gap-3" renderItem={(a) => {
           const subs = submissions.filter((s) => s.assignmentId === a.id);
           const total = scope.students.filter((s) => s.classId === a.classId).length;
           const turnedIn = subs.filter((s) => s.status !== "pending").length;
@@ -101,8 +101,7 @@ function StaffView({ scope, assignments, submissions }: { scope: Scope; assignme
               </div>
             </Card>
           );
-        })}
-      </div>
+      }} />
 
       <Sheet open={!!open} onOpenChange={(o) => !o && setOpenId(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
@@ -153,7 +152,7 @@ function GradingPanel({ assignment, scope, submissions }: { assignment: Assignme
       </SheetHeader>
       <div className="space-y-3 px-4 pb-6">
         {assignment.instructions && <p className="bg-muted/60 rounded-lg p-3 text-sm">{assignment.instructions}</p>}
-        {students.map((st) => {
+        <PaginatedItems items={students} apiPage={{ collection: "users", query: { where: { classId: assignment.classId, role: "student" }, orderBy: { field: "name", direction: "asc" } } }} getKey={(st) => st.id} className="grid gap-3" renderItem={(st) => {
           const sub = submissions.find((s) => s.studentId === st.id);
           const d = draft[st.id] ?? { score: sub?.score?.toString() ?? "", feedback: sub?.feedback ?? "" };
           return (
@@ -174,7 +173,7 @@ function GradingPanel({ assignment, scope, submissions }: { assignment: Assignme
               )}
             </div>
           );
-        })}
+        }} />
       </div>
     </>
   );
@@ -212,8 +211,7 @@ function LearnerView({ scope, assignments, submissions }: { scope: Scope; assign
         {scope.myStudents.length > 1 && <FilterSelect value={student.id} onChange={setStudentId} options={scope.myStudents.map((s) => ({ value: s.id, label: s.name }))} />}
       </Toolbar>
       {!rows.length && <EmptyState icon={CheckCircle2} title="Nothing here" description="You're all caught up." />}
-      <div className="grid gap-2">
-        {rows.map((a) => {
+      <PaginatedItems items={rows} apiPage={filter === "all" ? { collection: "assignments", query: { where: { classId: student.classId }, orderBy: { field: "dueDate", direction: "desc" } } } : undefined} getKey={(a) => a.id} className="grid gap-2" renderItem={(a) => {
           const s = subOf(a);
           return (
             <Card key={a.id} className="hover:border-primary/40 cursor-pointer flex-row items-center gap-3 p-4" onClick={() => { setOpenId(a.id); setText(s?.content ?? ""); }}>
@@ -227,8 +225,7 @@ function LearnerView({ scope, assignments, submissions }: { scope: Scope; assign
               {s?.status === "graded" ? <Badge variant="success">{s.score}/{a.maxPoints}</Badge> : <StatusBadge status={s?.status ?? (a.dueDate < todayISO() ? "overdue" : "pending")} />}
             </Card>
           );
-        })}
-      </div>
+      }} />
 
       <Sheet open={!!open} onOpenChange={(o) => !o && setOpenId(null)}>
         <SheetContent side="bottom" className="mx-auto w-full max-w-2xl overflow-y-auto">

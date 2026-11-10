@@ -90,6 +90,60 @@ export class KeyValueRepository<T extends BaseRecord> implements IRepository<T> 
     return structuredClone(updated);
   }
 
+  async updateIf(id: ID, expected: Partial<T>, patch: UpdateInput<T>) {
+    const items = this.read();
+    const idx = items.findIndex((item) => item.id === id);
+    if (idx === -1 || !matchesExpected(items[idx], expected)) return null;
+    const updated = { ...items[idx], ...patch, id, updatedAt: new Date().toISOString() } as T;
+    const next = [...items];
+    next[idx] = updated;
+    this.write(next);
+    return structuredClone(updated);
+  }
+
+  async increment(id: ID, field: keyof T, amount: number, where?: Partial<T>) {
+    const items = this.read();
+    const idx = items.findIndex((item) => item.id === id);
+    if (idx === -1 || !matchesExpected(items[idx], where ?? {})) return null;
+    const value = items[idx][field];
+    if (typeof value !== "number" || !Number.isFinite(amount)) throw new TypeError(`Cannot increment non-numeric field ${String(field)}`);
+    const updated = { ...items[idx], [field]: value + amount, updatedAt: new Date().toISOString() } as T;
+    const next = [...items];
+    next[idx] = updated;
+    this.write(next);
+    return structuredClone(updated);
+  }
+
+  async upsertBy(where: Partial<T>, create: CreateInput<T>, patch: UpdateInput<T>) {
+    const items = this.read();
+    const idx = items.findIndex((item) => matchesExpected(item, where));
+    if (idx !== -1) {
+      const updated = { ...items[idx], ...patch, id: items[idx].id, updatedAt: new Date().toISOString() } as T;
+      const next = [...items];
+      next[idx] = updated;
+      this.write(next);
+      return structuredClone(updated);
+    }
+    const record = this.build({ ...create, ...where, ...patch } as CreateInput<T>);
+    this.write([...items, record]);
+    return structuredClone(record);
+  }
+
+  async bulkUpsertBy(fields: (keyof T)[], inputs: CreateInput<T>[]) {
+    if (fields.length === 0) throw new TypeError("At least one natural key field is required");
+    const next = [...this.read()];
+    for (const input of inputs) {
+      const idx = next.findIndex((item) => fields.every((field) => item[field] === input[field as keyof CreateInput<T>]));
+      if (idx === -1) {
+        next.push(this.build(input));
+      } else {
+        const existing = next[idx];
+        next[idx] = { ...existing, ...input, id: existing.id, createdAt: existing.createdAt, updatedAt: new Date().toISOString() } as T;
+      }
+    }
+    this.write(next);
+  }
+
   async delete(id: ID) {
     this.write(this.read().filter((i) => i.id !== id));
   }
@@ -100,6 +154,12 @@ export class KeyValueRepository<T extends BaseRecord> implements IRepository<T> 
     this.write(items.filter((i) => !doomed.has(i.id)));
     return doomed.size;
   }
+}
+
+function matchesExpected<T extends BaseRecord>(record: T, expected: Partial<T>) {
+  return Object.entries(expected).every(([field, value]) =>
+    value === undefined ? !Object.prototype.hasOwnProperty.call(record, field) : Object.is(record[field as keyof T], value),
+  );
 }
 
 export class KeyValueRepositoryFactory implements RepositoryFactory {

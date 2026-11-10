@@ -27,6 +27,14 @@ export interface IRepository<T extends BaseRecord> {
   create(input: CreateInput<T>): Promise<T>;
   createMany(inputs: CreateInput<T>[]): Promise<T[]>;
   update(id: ID, patch: UpdateInput<T>): Promise<T>;
+  /** Compare-and-set update. `undefined` in expected means the field is absent. */
+  updateIf?(id: ID, expected: Partial<T>, patch: UpdateInput<T>): Promise<T | null>;
+  /** Atomic numeric change, optionally limited to records matching `where`. */
+  increment?(id: ID, field: keyof T, amount: number, where?: Partial<T>): Promise<T | null>;
+  /** Atomically update an existing natural key or insert its initial record. */
+  upsertBy?(where: Partial<T>, create: CreateInput<T>, patch: UpdateInput<T>): Promise<T>;
+  /** Batch upsert records using the supplied natural key fields. */
+  bulkUpsertBy?(fields: (keyof T)[], inputs: CreateInput<T>[]): Promise<void>;
   delete(id: ID): Promise<void>;
   deleteWhere(where: Query<T>["where"]): Promise<number>;
 }
@@ -35,6 +43,11 @@ export interface IRepository<T extends BaseRecord> {
 export interface RepositoryFactory {
   readonly driver: string;
   get<K extends CollectionName>(collection: K): IRepository<CollectionMap[K]>;
+  /** Run several repository operations in one database transaction when supported. */
+  withTransaction?<T>(
+    collections: CollectionName[],
+    operation: (repositories: RepositoryFactory) => Promise<T>,
+  ): Promise<T>;
 }
 
 /** Shared in-memory query evaluation used by drivers that cannot push queries down. */
@@ -43,7 +56,11 @@ export function applyQuery<T>(items: T[], query: Query<T> = {}): T[] {
   if (query.where) {
     const entries = Object.entries(query.where).filter(([, v]) => v !== undefined) as [keyof T, unknown][];
     out = out.filter((item) =>
-      entries.every(([k, v]) => (Array.isArray(v) ? (v as unknown[]).includes(item[k]) : item[k] === v)),
+      entries.every(([k, v]) => (Array.isArray(v)
+        ? Array.isArray(item[k])
+          ? (item[k] as unknown[]).some((value) => (v as unknown[]).includes(value))
+          : (v as unknown[]).includes(item[k]) || (item[k] === undefined && (v as unknown[]).includes(null))
+        : item[k] === v)),
     );
   }
   if (query.orderBy) {

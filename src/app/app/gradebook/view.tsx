@@ -10,9 +10,11 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { FilterSelect, Toolbar } from "@/components/shared/toolbar";
 import { PersonCell } from "@/components/shared/user-avatar";
 import { StatCard } from "@/components/shared/stat-card";
+import { PaginationControls } from "@/components/shared/pagination-controls";
 import { useScope } from "@/hooks/use-scope";
 import { useLiveQuery } from "@/hooks/use-live-query";
 import { useSession } from "@/providers/app-provider";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
 import { GradebookService } from "@/core/services/assessment.service";
 import { cn } from "@/lib/utils";
 
@@ -40,6 +42,7 @@ export default function GradebookPage() {
     },
     [activeClass, !!scope],
   );
+  const page = usePaginatedList(data?.rows ?? []);
 
   if (!scope || (activeClass && !data)) return <PageSkeleton />;
   if (!activeClass || !data) return <EmptyState title="No classes to show" />;
@@ -49,7 +52,7 @@ export default function GradebookPage() {
     return (
       <>
         <PageHeader title="Gradebook" description="Average of graded assignments, by subject." />
-        {rows.map((r) => (
+        {page.items.map((r) => (
           <div key={r.studentId} className="space-y-3">
             {rows.length > 1 && <h2 className="font-semibold">{scope.personName(r.studentId)}</h2>}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -72,6 +75,7 @@ export default function GradebookPage() {
             </div>
           </div>
         ))}
+        <PaginationControls {...page} className="mt-4" />
       </>
     );
   }
@@ -85,7 +89,7 @@ export default function GradebookPage() {
     <>
       <PageHeader title="Gradebook" description="Automatically calculated from graded assignments." />
       <Toolbar>
-        <FilterSelect value={activeClass} onChange={setClassId} options={classes.map((c) => ({ value: c.id, label: scope.classLabel(c.id) }))} />
+        <FilterSelect value={activeClass} onChange={(value) => { setClassId(value); page.onPageChange(1); }} options={classes.map((c) => ({ value: c.id, label: scope.classLabel(c.id) }))} />
       </Toolbar>
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Class average" value={classAvg !== null ? `${classAvg}%` : "—"} hint={`Grade ${GradebookService.letter(classAvg)}`} />
@@ -105,7 +109,7 @@ export default function GradebookPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((r) => (
+              {page.items.map((r) => (
                 <TableRow key={r.studentId}>
                   <TableCell className="bg-card sticky left-0 z-10"><PersonCell name={scope.personName(r.studentId)} /></TableCell>
                   {subjects.map((s) => {
@@ -124,6 +128,7 @@ export default function GradebookPage() {
           </Table>
         </CardContent>
       </Card>
+      <PaginationControls {...page} className="mt-4" />
     </>
   );
 }

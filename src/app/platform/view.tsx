@@ -14,6 +14,7 @@ import { useLiveQuery } from "@/hooks/use-live-query";
 import { formatCurrency } from "@/lib/utils";
 import { ModuleCatalog } from "@/core/modules/catalog";
 import { NewInstitutionDialog } from "@/components/platform/new-institution-dialog";
+import { NewInstitutionAccountDialog } from "@/components/platform/new-institution-account-dialog";
 
 export default function PlatformOverview() {
   const { data } = useLiveQuery((s) => s.platform.metrics());
@@ -22,7 +23,16 @@ export default function PlatformOverview() {
 
   return (
     <>
-      <PageHeader title="Platform overview" description="Every institution running on your SaaS, at a glance." actions={<NewInstitutionDialog />} />
+      <PageHeader
+        title="Platform overview"
+        description="Every institution running on your SaaS, at a glance."
+        actions={(
+          <div className="flex flex-wrap justify-end gap-2">
+            <NewInstitutionAccountDialog />
+            <NewInstitutionDialog trigger={<Button variant="outline">New demo school</Button>} />
+          </div>
+        )}
+      />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Institutions" value={totals.institutions} hint={`${totals.active} active · ${totals.trial} on trial`} icon={Building2} />
         <StatCard label="Students" value={totals.students} icon={GraduationCap} tone="text-emerald-600 bg-emerald-500/10" />

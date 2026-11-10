@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import type { ServiceContainer } from "@/core/container";
-import { useServices } from "@/providers/app-provider";
+import { useApp } from "@/providers/app-provider";
 
 interface LiveQueryState<T> {
   data: T | undefined;
@@ -15,7 +15,10 @@ interface LiveQueryState<T> {
  * any service reports a data change. Works the same for every storage driver.
  */
 export function useLiveQuery<T>(fetcher: (s: ServiceContainer) => Promise<T>, deps: React.DependencyList = []) {
-  const services = useServices();
+  const { services, ready, session } = useApp();
+  const scopeKey = session ? `${session.user.id}:${session.institution?.id ?? "platform"}` : null;
+  const queryReady = ready && scopeKey !== null &&
+    (!session?.institution || services.tenant.current === session.institution.id);
   const [version, setVersion] = React.useState(0);
   const [state, setState] = React.useState<LiveQueryState<T>>({ data: undefined, loading: true, error: null });
   const fetcherRef = React.useRef(fetcher);
@@ -27,6 +30,7 @@ export function useLiveQuery<T>(fetcher: (s: ServiceContainer) => Promise<T>, de
 
   React.useEffect(() => {
     let cancelled = false;
+    if (!queryReady) return;
     Promise.resolve()
       .then(() => fetcherRef.current(services))
       .then(
@@ -37,8 +41,8 @@ export function useLiveQuery<T>(fetcher: (s: ServiceContainer) => Promise<T>, de
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [services, version, ...deps]);
+  }, [services, version, ready, session, scopeKey, queryReady, ...deps]);
 
   const reload = React.useCallback(() => setVersion((v) => v + 1), []);
-  return { ...state, reload };
+  return { ...(queryReady ? state : { data: undefined, loading: true, error: null }), reload };
 }

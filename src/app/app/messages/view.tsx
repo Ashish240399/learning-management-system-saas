@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { PageHeader } from "@/components/shared/page-header";
 import { PageSkeleton } from "@/components/shared/loading";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PaginatedItems } from "@/components/shared/paginated-items";
 import { SearchInput } from "@/components/shared/toolbar";
 import { PersonCell, UserAvatar } from "@/components/shared/user-avatar";
 import { humanize } from "@/components/shared/status-badge";
@@ -19,7 +20,7 @@ import { useAction } from "@/hooks/use-action";
 import { useServices, useSession } from "@/providers/app-provider";
 import { cn, formatDate } from "@/lib/utils";
 
-export default function MessagesPage() {
+export default function MessagesPage({ initialParentId }: { initialParentId?: string }) {
   const services = useServices();
   const { user } = useSession();
   const { data: scope } = useScope();
@@ -37,6 +38,12 @@ export default function MessagesPage() {
     if (activeId && thread?.some((m) => m.toId === user.id && !m.read)) void services.messages.markThreadRead(user.id, activeId);
     endRef.current?.scrollIntoView({ block: "end" });
   }, [thread, activeId, user.id, services]);
+
+  React.useEffect(() => {
+    if (!scope || !initialParentId || (user.role !== "admin" && user.role !== "teacher")) return;
+    const parent = scope.people.get(initialParentId);
+    if (parent?.role === "parent" && parent.status === "active") setActiveId(parent.id);
+  }, [initialParentId, scope, user.role]);
 
   if (!scope || !convos) return <PageSkeleton />;
 
@@ -62,10 +69,10 @@ export default function MessagesPage() {
           <div className="text-muted-foreground border-b px-4 py-3 text-xs font-semibold uppercase tracking-wide">Conversations</div>
           <div className="flex-1 overflow-y-auto">
             {!convos.length && <EmptyState icon={MessagesSquare} title="No conversations" className="m-4" />}
-            {convos.map((c) => {
+            <PaginatedItems items={convos} getKey={(c) => c.threadId} className="grid gap-0" renderItem={(c) => {
               const p = scope.people.get(c.otherId);
               return (
-                <button key={c.threadId} onClick={() => setActiveId(c.otherId)} className={cn("hover:bg-muted/60 flex w-full items-center gap-3 border-b px-4 py-3 text-left", activeId === c.otherId && "bg-accent")}>
+                <button onClick={() => setActiveId(c.otherId)} className={cn("hover:bg-muted/60 flex w-full items-center gap-3 border-b px-4 py-3 text-left", activeId === c.otherId && "bg-accent")}>
                   <UserAvatar name={p?.name ?? "?"} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
@@ -77,7 +84,7 @@ export default function MessagesPage() {
                   {c.unread > 0 && <Badge className="rounded-full px-1.5">{c.unread}</Badge>}
                 </button>
               );
-            })}
+            }} />
           </div>
         </aside>
         <section className={cn("flex min-h-0 flex-col", !activeId && "hidden md:flex")}>
@@ -112,20 +119,18 @@ export default function MessagesPage() {
         </section>
       </Card>
 
-      <Dialog open={picker} onOpenChange={setPicker}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>New message</DialogTitle></DialogHeader>
+      <Sheet open={picker} onOpenChange={setPicker}>
+        <SheetContent className="w-full max-w-md gap-4 overflow-y-auto p-6 sm:max-w-md">
+          <SheetHeader className="p-0 text-left"><SheetTitle>New message</SheetTitle></SheetHeader>
           <SearchInput value={q} onChange={setQ} placeholder="Search people…" className="sm:max-w-none" />
-          <div className="max-h-80 space-y-1 overflow-y-auto">
-            {contacts.filter((c) => c.name.toLowerCase().includes(q.toLowerCase())).slice(0, 50).map((c) => (
-              <button key={c.id} onClick={() => { setActiveId(c.id); setPicker(false); }} className="hover:bg-muted flex w-full items-center justify-between rounded-md p-2 text-left">
+          <PaginatedItems items={contacts.filter((c) => c.name.toLowerCase().includes(q.toLowerCase()))} getKey={(c) => c.id} className="max-h-[calc(100dvh-10rem)] space-y-1 overflow-y-auto" renderItem={(c) => (
+              <button onClick={() => { setActiveId(c.id); setPicker(false); }} className="hover:bg-muted flex w-full items-center justify-between rounded-md p-2 text-left">
                 <PersonCell name={c.name} sub={c.role === "student" ? scope.classLabel(c.classId) : c.designation ?? humanize(c.role)} />
                 <Badge variant="outline">{humanize(c.role)}</Badge>
               </button>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
+          )} />
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

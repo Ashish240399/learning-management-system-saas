@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PageSkeleton } from "@/components/shared/loading";
 import { StatusBadge, humanize } from "@/components/shared/status-badge";
 import { DataList } from "@/components/shared/data-list";
+import { PaginatedItems } from "@/components/shared/paginated-items";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { SearchInput, Toolbar } from "@/components/shared/toolbar";
 import { RowActions } from "@/components/workspace/row-actions";
@@ -68,8 +69,7 @@ export default function AdmissionsPage() {
                   <p className="text-sm font-semibold">{stage.label}</p>
                   <Badge variant="secondary">{items.length}</Badge>
                 </div>
-                <div className="grid gap-2">
-                  {items.map((a) => {
+                <PaginatedItems items={items} apiPage={!q.trim() ? { collection: "admissions", query: { where: { stage: stage.id }, orderBy: { field: "createdAt", direction: "desc" } } } : undefined} getKey={(a) => a.id} className="grid gap-2" renderItem={(a) => {
                     const n = next(a.stage);
                     return (
                       <Card key={a.id} className="cursor-pointer gap-2 p-3" onClick={() => setDialog({ open: true, value: a })}>
@@ -86,9 +86,8 @@ export default function AdmissionsPage() {
                         </div>
                       </Card>
                     );
-                  })}
+                }} paginationClassName="flex-col items-start" />
                   {!items.length && <p className="text-muted-foreground px-2 py-4 text-center text-xs">Empty</p>}
-                </div>
               </div>
             );
           })}
@@ -96,6 +95,7 @@ export default function AdmissionsPage() {
       ) : (
         <DataList<Admission>
           rows={rows}
+          apiPage={!q.trim() ? { collection: "admissions", query: { orderBy: { field: "createdAt", direction: "desc" } } } : undefined}
           getKey={(a) => a.id}
           onRowClick={(a) => setDialog({ open: true, value: a })}
           columns={[

@@ -42,6 +42,7 @@ export function SubjectCatalog({ scope, catalog, onAddToSections }: { scope: Sco
       </div>
       <DataList<CatalogSubject>
         rows={catalog}
+        apiPage={{ collection: "subjectCatalog", query: { orderBy: { field: "name", direction: "asc" } } }}
         getKey={(c) => c.id}
         empty={<EmptyState icon={BookOpen} title="No subjects yet" description="Add the subjects your school teaches, then offer them to sections." />}
         columns={[

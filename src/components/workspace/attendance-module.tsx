@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { PageSkeleton } from "@/components/shared/loading";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatCard } from "@/components/shared/stat-card";
+import { PaginatedItems } from "@/components/shared/paginated-items";
 import { FilterSelect, Toolbar } from "@/components/shared/toolbar";
 import { PersonCell } from "@/components/shared/user-avatar";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -113,9 +114,8 @@ function AttendanceRegister() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="gap-0 py-0 lg:col-span-2">
-          <ul className="divide-y">
-            {students.map((s) => (
-              <li key={s.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
+          <PaginatedItems items={students} apiPage={{ collection: "users", query: { where: { classId: activeClass, role: "student" }, orderBy: { field: "rollNo", direction: "asc" } } }} getKey={(s) => s.id} className="divide-y" renderItem={(s) => (
+              <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <span className="text-muted-foreground w-6 text-xs">{s.rollNo}</span>
                   <PersonCell name={s.name} sub={s.admissionNo} />
@@ -134,9 +134,8 @@ function AttendanceRegister() {
                     </button>
                   ))}
                 </div>
-              </li>
-            ))}
-          </ul>
+              </div>
+          )} />
           {!students.length && <EmptyState title="No students in this class" className="m-4" />}
         </Card>
 

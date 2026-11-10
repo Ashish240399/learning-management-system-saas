@@ -5,6 +5,8 @@ import { Bell, CheckCheck, FilePenLine, GraduationCap, Info } from "lucide-react
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useLiveQuery } from "@/hooks/use-live-query";
+import { usePaginatedList } from "@/hooks/use-paginated-list";
+import { PaginationControls } from "@/components/shared/pagination-controls";
 import { useServices, useSession } from "@/providers/app-provider";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -14,6 +16,7 @@ export function NotificationBell() {
   const services = useServices();
   const { user } = useSession();
   const { data = [] } = useLiveQuery((s) => s.notifications.forUser(user.id), [user.id]);
+  const page = usePaginatedList(data, undefined, { collection: "notifications", query: { where: { userId: user.id }, orderBy: { field: "createdAt", direction: "desc" } } });
   const unread = data.filter((n) => !n.read).length;
 
   return (
@@ -38,7 +41,7 @@ export function NotificationBell() {
         <DropdownMenuSeparator className="m-0" />
         <div className="max-h-96 overflow-y-auto">
           {!data.length && <p className="text-muted-foreground px-3 py-8 text-center text-sm">You&apos;re all caught up.</p>}
-          {data.map((n) => {
+          {page.items.map((n) => {
             const Icon = ICON[n.kind];
             return (
               <DropdownMenuItem key={n.id} asChild className="items-start gap-3 rounded-none px-3 py-2.5">
@@ -55,6 +58,7 @@ export function NotificationBell() {
             );
           })}
         </div>
+        <PaginationControls {...page} className="p-2" />
       </DropdownMenuContent>
     </DropdownMenu>
   );

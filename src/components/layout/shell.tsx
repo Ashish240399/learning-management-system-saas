@@ -63,7 +63,7 @@ function NavLinks({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () 
 }
 
 function UserMenu() {
-  const { session, services } = useApp();
+  const { session, services, signOut } = useApp();
   const router = useRouter();
   if (!session) return null;
   const { user, impersonator } = session;
@@ -82,13 +82,11 @@ function UserMenu() {
           <p className="text-primary mt-1 text-xs font-medium">{humanize(user.role)}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {user.role !== "super_admin" && (
-          <DropdownMenuItem asChild>
-            <Link href="/app/profile">
-              <UserRound /> My profile
-            </Link>
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem asChild>
+          <Link href={user.role === "super_admin" ? "/platform/profile" : "/app/profile"}>
+            <UserRound /> My profile
+          </Link>
+        </DropdownMenuItem>
         {impersonator && (
           <DropdownMenuItem
             onClick={async () => {
@@ -99,20 +97,22 @@ function UserMenu() {
             <Undo2 /> Back to platform console
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem
-          onClick={async () => {
-            await services.resetDemo();
-            toast.success("Demo data has been reset");
-            router.push("/login");
-          }}
-        >
-          <RotateCcw /> Reset demo data
-        </DropdownMenuItem>
+        {services.isEphemeralDemo && (
+          <DropdownMenuItem
+            onClick={async () => {
+              await services.resetDemo();
+              toast.success("Demo data has been reset");
+              router.push("/login");
+            }}
+          >
+            <RotateCcw /> Reset demo data
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
           onClick={() => {
-            services.auth.logout();
+            signOut();
             router.push("/login");
           }}
         >

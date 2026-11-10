@@ -3,6 +3,10 @@ import type { AttendanceRecord, AttendanceStatus, ID, ISODate, SchoolClass, Subj
 import { ValidationError } from "../domain/errors";
 import { TenantCrudService } from "./base.service";
 import { isoDate } from "../infrastructure/dates";
+import { remoteCommand } from "./remote-command";
+import type { IRepository } from "../repositories/repository";
+import type { EventBus } from "../infrastructure/event-bus";
+import type { TenantContext } from "./tenant-context";
 
 export class ClassService extends TenantCrudService<SchoolClass> {
   protected readonly entityName = "Class";
@@ -52,6 +56,10 @@ export interface AttendanceSummary {
 export class AttendanceService extends TenantCrudService<AttendanceRecord> {
   protected readonly entityName = "Attendance";
 
+  constructor(repo: IRepository<AttendanceRecord>, events: EventBus, tenant: TenantContext, private readonly remoteApi = false) {
+    super(repo, events, tenant);
+  }
+
   async forClassOnDate(classId: ID, date: ISODate) {
     const [rec] = await this.list({ where: { classId, date }, limit: 1 });
     return rec ?? null;
@@ -59,10 +67,14 @@ export class AttendanceService extends TenantCrudService<AttendanceRecord> {
 
   /** Upsert the register for a class/day. */
   async mark(classId: ID, date: ISODate, entries: Record<ID, AttendanceStatus>, markedBy?: ID) {
+    if (this.remoteApi) return remoteCommand<AttendanceRecord>("/api/operations", "markAttendance", { classId, date, entries });
     if (date > isoDate()) throw new ValidationError("Attendance cannot be marked for a future date");
+    const where = { institutionId: this.tenant.require(), classId, date };
+    const patch = { entries, markedBy };
+    if (this.repo.upsertBy) return this.repo.upsertBy(where, { ...where, ...patch }, patch);
     const existing = await this.forClassOnDate(classId, date);
-    if (existing) return this.update(existing.id, { entries, markedBy });
-    return this.create({ classId, date, entries, markedBy });
+    if (existing) return this.update(existing.id, patch);
+    return this.create({ classId, date, ...patch });
   }
 
   static summarize(records: AttendanceRecord[], studentId?: ID): AttendanceSummary {

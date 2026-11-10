@@ -1,7 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { getContainer, type ServiceContainer } from "@/core/container";
+import {
+  clearQuickDemoSession,
+  activateQuickDemoSession,
+  getActiveContainer,
+  getContainer,
+  getQuickDemoContainer,
+  type ServiceContainer,
+} from "@/core/container";
 import type { SessionState } from "@/core/services/auth.service";
 import type { ModuleId } from "@/core/domain/types";
 import { ModuleCatalog } from "@/core/modules/catalog";
@@ -12,6 +19,9 @@ interface AppContextValue {
   ready: boolean;
   session: SessionState | null;
   refreshSession: () => Promise<void>;
+  signIn: (email: string, password: string) => Promise<SessionState>;
+  signInToQuickDemo: (email: string, password?: string) => Promise<SessionState>;
+  signOut: () => Promise<void>;
   /** Module is enabled for the institution AND allowed for the user's role. */
   canAccess: (moduleId: ModuleId) => boolean;
   enabledModules: ModuleId[];
@@ -20,12 +30,74 @@ interface AppContextValue {
 const AppContext = React.createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const services = React.useMemo(() => getContainer(), []);
+  const [services, setServices] = React.useState<ServiceContainer>(() => getActiveContainer());
+  const activeServices = React.useRef(services);
   const [ready, setReady] = React.useState(false);
   const [session, setSession] = React.useState<SessionState | null>(null);
 
   const refreshSession = React.useCallback(async () => {
-    setSession(await services.auth.current());
+    const expectedServices = services;
+    const current = await expectedServices.auth.current();
+    if (activeServices.current === expectedServices) setSession(current);
+  }, [services]);
+
+  const signIn = React.useCallback(async (email: string, password: string) => {
+    const primaryServices = getContainer();
+    await primaryServices.bootstrap();
+    let authenticatedServices = primaryServices;
+    let current: SessionState;
+    try {
+      current = await primaryServices.auth.login(email, password);
+    } catch (error) {
+      // In development, accounts created from the Quick Demo workspace live
+      // in its isolated local store rather than the API database. Let those
+      // accounts use the regular email/password form too.
+      if (process.env.NODE_ENV === "production" || !(error instanceof Error) || error.message !== "Invalid email or password") {
+        throw error;
+      }
+      const demoServices = getQuickDemoContainer();
+      await demoServices.bootstrap();
+      const demoAccount = await demoServices.repos.get("users").findOne({ email: email.trim().toLowerCase() });
+      if (!demoAccount) throw error;
+      current = await demoServices.auth.login(email, password);
+      authenticatedServices = demoServices;
+      activateQuickDemoSession();
+    }
+    if (authenticatedServices === primaryServices && services.isEphemeralDemo) clearQuickDemoSession();
+    activeServices.current = authenticatedServices;
+    setServices(authenticatedServices);
+    setSession(current);
+    setReady(true);
+    return current;
+  }, [services]);
+
+  const signInToQuickDemo = React.useCallback(async (email: string, password?: string) => {
+    if (process.env.NODE_ENV === "production") throw new Error("Quick demo sign-in is disabled in production");
+    const demoServices = getQuickDemoContainer();
+    await demoServices.bootstrap();
+    const normalizedEmail = email.trim().toLowerCase();
+    const demoAccount = password === undefined
+      ? await demoServices.repos.get("users").findOne({ email: normalizedEmail })
+      : null;
+    const currentPassword = password ?? (typeof demoAccount?.password === "string" ? demoAccount.password : "demo123");
+    const current = await demoServices.auth.login(normalizedEmail, currentPassword);
+    activateQuickDemoSession();
+    activeServices.current = demoServices;
+    setServices(demoServices);
+    setSession(current);
+    setReady(true);
+    return current;
+  }, []);
+
+  const signOut = React.useCallback(async () => {
+    await services.auth.logout();
+    if (services.isEphemeralDemo) {
+      clearQuickDemoSession();
+      const primaryServices = getContainer();
+      activeServices.current = primaryServices;
+      setServices(primaryServices);
+    }
+    setSession(null);
   }, [services]);
 
   React.useEffect(() => {
@@ -50,10 +122,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (services.repos instanceof KeyValueRepositoryFactory) services.repos.invalidateAll();
       services.events.emit({ collection: ev.key === "lms:session" ? "session" : "institutions", type: "changed" });
     };
+    const cleanupTimer = services.repos.driver === "api"
+      ? undefined
+      : window.setInterval(() => {
+          void services.demos.cleanupExpired().catch((error) => console.error("Demo organization cleanup failed", error));
+        }, 60_000);
     window.addEventListener("storage", onStorage);
     return () => {
       alive = false;
       unsub();
+      if (cleanupTimer !== undefined) window.clearInterval(cleanupTimer);
       window.removeEventListener("storage", onStorage);
     };
   }, [services, refreshSession]);
@@ -70,8 +148,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = React.useMemo(
-    () => ({ services, ready, session, refreshSession, canAccess, enabledModules }),
-    [services, ready, session, refreshSession, canAccess, enabledModules],
+    () => ({ services, ready, session, refreshSession, signIn, signInToQuickDemo, signOut, canAccess, enabledModules }),
+    [services, ready, session, refreshSession, signIn, signInToQuickDemo, signOut, canAccess, enabledModules],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

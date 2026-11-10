@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { PageHeader } from "@/components/shared/page-header";
 import { PageSkeleton } from "@/components/shared/loading";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PaginatedItems } from "@/components/shared/paginated-items";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { FilterSelect, SearchInput, Toolbar } from "@/components/shared/toolbar";
@@ -63,8 +64,12 @@ export default function CurriculumPage() {
       {!rows.length ? (
         <EmptyState icon={Lightbulb} title="No units planned" description="Start planning your first unit of inquiry." />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {rows.map((u) => {
+        <PaginatedItems
+          items={rows}
+          apiPage={!q.trim() ? { collection: "units", query: { where: { ...(status !== "all" ? { status } : {}), ...(subject !== "all" ? { subjectId: subject } : {}) }, orderBy: { field: "startDate", direction: "asc" } } } : undefined}
+          getKey={(u) => u.id}
+          className="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+          renderItem={(u) => {
             const s = scope.subjects.find((x) => x.id === u.subjectId);
             const end = addDays(u.durationWeeks * 7, parseISODate(u.startDate));
             const live = u.startDate <= todayISO() && end >= todayISO();
@@ -87,8 +92,8 @@ export default function CurriculumPage() {
                 </div>
               </Card>
             );
-          })}
-        </div>
+          }}
+        />
       )}
 
       <Sheet open={!!current} onOpenChange={(o) => !o && setViewing(null)}>

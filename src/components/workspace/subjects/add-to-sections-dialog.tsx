@@ -5,7 +5,7 @@ import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -38,7 +38,7 @@ export function AddToSectionsDialog({ open, onOpenChange, scope, catalog, preset
   const [teacherId, setTeacherId] = React.useState(NONE);
   const [periods, setPeriods] = React.useState("5");
 
-  // Reset whenever the dialog opens.
+  // Reset whenever the drawer opens.
   const presetKey = open ? JSON.stringify(preset ?? {}) : null;
   const [lastKey, setLastKey] = React.useState<string | null>(null);
   if (presetKey !== lastKey) {
@@ -77,14 +77,14 @@ export function AddToSectionsDialog({ open, onOpenChange, scope, catalog, preset
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Add subject to sections</DialogTitle>
-          <DialogDescription>Choose a subject from your school&apos;s list and tick every section that studies it.</DialogDescription>
-        </DialogHeader>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full max-w-2xl gap-0 overflow-hidden rounded-none border-y-0 border-r-0 p-0 sm:max-w-2xl">
+        <SheetHeader className="shrink-0 border-b p-6 pr-14 text-left">
+          <SheetTitle>Add subject to sections</SheetTitle>
+          <SheetDescription>Choose a subject from your school&apos;s list and tick every section that studies it.</SheetDescription>
+        </SheetHeader>
 
-        <div className="grid gap-4">
+        <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-6">
           <div className="grid gap-1.5">
             <Label>Subject</Label>
             <Select value={catalogId || undefined} onValueChange={setCatalogId}>
@@ -166,13 +166,13 @@ export function AddToSectionsDialog({ open, onOpenChange, scope, catalog, preset
           </div>
         </div>
 
-        <DialogFooter>
+        <div className="flex shrink-0 flex-col-reverse gap-2 border-t p-4 sm:flex-row sm:justify-end sm:p-6">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button disabled={pending || !chosen.length || (!creating && !entry) || (creating && newName.trim().length < 2)} onClick={submit}>
             {pending && <Loader2 className="animate-spin" />} Add to {chosen.length || ""} section{chosen.length === 1 ? "" : "s"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }

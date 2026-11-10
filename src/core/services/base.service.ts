@@ -64,9 +64,28 @@ export abstract class CrudService<T extends BaseRecord> {
     return updated;
   }
 
+  async updateIf(id: ID, expected: Partial<T>, patch: UpdateInput<T>): Promise<T | null> {
+    if (this.repo.updateIf) {
+      const updated = await this.repo.updateIf(id, expected, this.validate(patch, true));
+      if (updated) this.notify("updated", id);
+      return updated;
+    }
+    const current = await this.find(id);
+    if (!current || !Object.entries(expected).every(([field, value]) =>
+      value === undefined ? !Object.prototype.hasOwnProperty.call(current, field) : Object.is(current[field as keyof T], value),
+    )) return null;
+    return this.update(id, patch);
+  }
+
   async remove(id: ID): Promise<void> {
     await this.repo.delete(id);
     this.notify("deleted", id);
+  }
+
+  async deleteWhere(where?: Query<T>["where"]) {
+    const count = await this.repo.deleteWhere(where);
+    if (count) this.notify("changed");
+    return count;
   }
 }
 
@@ -121,8 +140,27 @@ export abstract class TenantCrudService<T extends TenantRecord> extends CrudServ
     return super.update(id, rest as unknown as UpdateInput<T>);
   }
 
+  async updateIf(id: ID, expected: Partial<T>, patch: UpdateInput<T>): Promise<T | null> {
+    await this.get(id);
+    const { institutionId: _expectedInstitution, ...expectedRest } = expected as Partial<T> & { institutionId?: ID };
+    const { institutionId: _ignored, ...rest } = patch as UpdateInput<T> & { institutionId?: ID };
+    void _expectedInstitution;
+    void _ignored;
+    return super.updateIf(
+      id,
+      { ...expectedRest, institutionId: this.tenant.require() } as Partial<T>,
+      rest as unknown as UpdateInput<T>,
+    );
+  }
+
   async remove(id: ID): Promise<void> {
     await this.get(id);
     return super.remove(id);
+  }
+
+  async deleteWhere(where?: Query<T>["where"]) {
+    const count = await this.repo.deleteWhere(this.scope(where));
+    if (count) this.notify("changed");
+    return count;
   }
 }

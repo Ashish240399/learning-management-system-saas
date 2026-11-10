@@ -68,6 +68,10 @@ export interface Institution extends BaseRecord {
   logoColor: string;
   seatLimit: number;
   trialEndsAt?: ISODate;
+  /** Set only for temporary demo organizations; storage backends use it for cleanup. */
+  demoExpiresAt?: ISODateTime;
+  /** Set when the institution asks to keep its demo as a permanent account. */
+  demoConversionRequestedAt?: ISODateTime;
 }
 
 // ───────────────────────────── People ─────────────────────────────
@@ -78,7 +82,21 @@ export interface User extends BaseRecord {
   institutionId?: ID; // undefined only for platform super admins
   name: string;
   email: string;
-  password: string; // demo only — hash on the server once a real backend is attached
+  /** Legacy demo password; successful API login migrates this value to passwordHash. */
+  password?: string;
+  passwordHash?: string;
+  /** Monotonically increases when the server changes this user's password. */
+  authVersion?: number;
+  /** Temporary credentials require the user to choose a permanent password. */
+  mustChangePassword?: boolean;
+  /** Temporary credentials are rejected after this timestamp. */
+  temporaryPasswordExpiresAt?: ISODateTime;
+  /** Server-only AES-GCM ciphertext used to let admins recover a pending temporary password. */
+  temporaryPasswordCiphertext?: string;
+  /** Local demo driver only; removed by toPublicUser before returning a user to the UI. */
+  temporaryPassword?: string;
+  /** Set when the user asks an administrator for a password reset. */
+  passwordResetRequestedAt?: ISODateTime;
   role: Role;
   phone?: string;
   status: "active" | "inactive";

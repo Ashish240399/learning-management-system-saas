@@ -1,17 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 
-export type FieldType = "text" | "email" | "password" | "number" | "date" | "textarea" | "select" | "switch" | "tags" | "lines";
+export type FieldType = "text" | "email" | "password" | "number" | "date" | "textarea" | "select" | "multiselect" | "switch" | "tags" | "lines";
 
 export interface FieldConfig {
   name: string;
@@ -26,6 +27,7 @@ export interface FieldConfig {
   hint?: string;
   min?: number;
   max?: number;
+  maxSelections?: number;
   hidden?: boolean;
 }
 
@@ -35,10 +37,11 @@ export type FormValues = Record<string, any>;
 const NONE = "__none";
 
 function toDraft(fields: FieldConfig[], initial: FormValues) {
-  const draft: Record<string, string | boolean> = {};
+  const draft: Record<string, string | boolean | string[]> = {};
   for (const f of fields) {
     const v = initial[f.name];
     if (f.type === "switch") draft[f.name] = Boolean(v);
+    else if (f.type === "multiselect") draft[f.name] = Array.isArray(v) ? v.map(String) : [];
     else if (f.type === "tags") draft[f.name] = Array.isArray(v) ? v.join(", ") : (v ?? "");
     else if (f.type === "lines") draft[f.name] = Array.isArray(v) ? v.join("\n") : (v ?? "");
     else draft[f.name] = v === undefined || v === null ? "" : String(v);
@@ -46,23 +49,25 @@ function toDraft(fields: FieldConfig[], initial: FormValues) {
   return draft;
 }
 
-function fromDraft(fields: FieldConfig[], draft: Record<string, string | boolean>): FormValues {
+function fromDraft(fields: FieldConfig[], draft: Record<string, string | boolean | string[]>): FormValues {
   const out: FormValues = {};
   for (const f of fields) {
     const v = draft[f.name];
     if (f.type === "switch") out[f.name] = Boolean(v);
+    else if (f.type === "multiselect") out[f.name] = Array.isArray(v) ? v : [];
     else if (f.type === "number") out[f.name] = v === "" ? undefined : Number(v);
     else if (f.type === "tags") out[f.name] = String(v).split(",").map((s) => s.trim()).filter(Boolean);
     else if (f.type === "lines") out[f.name] = String(v).split("\n").map((s) => s.trim()).filter(Boolean);
     else if (f.type === "select") out[f.name] = v === NONE || v === "" ? undefined : v;
+    else if (f.type === "password") out[f.name] = typeof v === "string" ? v : "";
     else out[f.name] = typeof v === "string" ? v.trim() || undefined : v;
   }
   return out;
 }
 
 /**
- * Generic, config-driven form dialog used by most module CRUD screens.
- * `onSubmit` should return `false` to keep the dialog open (e.g. on error).
+ * Generic, config-driven form drawer used by most module CRUD screens.
+ * `onSubmit` should return `false` to keep the drawer open (e.g. on error).
  */
 export function FormDialog({ title, description, fields, initial = {}, trigger, open: openProp, onOpenChange, submitLabel = "Save", onSubmit, wide }: {
   title: string;
@@ -82,8 +87,9 @@ export function FormDialog({ title, description, fields, initial = {}, trigger, 
   const [draft, setDraft] = React.useState(() => toDraft(fields, initial));
   const [busy, setBusy] = React.useState(false);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
+  const [optionSearch, setOptionSearch] = React.useState<Record<string, string>>({});
 
-  // Reset the draft whenever the dialog opens or receives new initial values
+  // Reset the draft whenever the drawer opens or receives new initial values
   // (state adjustment during render — no effect needed).
   const initialKey = JSON.stringify(initial);
   const resetKey = open ? initialKey : null;
@@ -93,13 +99,19 @@ export function FormDialog({ title, description, fields, initial = {}, trigger, 
     if (resetKey !== null) {
       setDraft(toDraft(fields, initial));
       setErrors({});
+      setOptionSearch({});
     }
   }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const missing: Record<string, string> = {};
-    for (const f of fields) if (f.required && !f.hidden && (draft[f.name] === "" || draft[f.name] === NONE)) missing[f.name] = `${f.label} is required`;
+    for (const f of fields) {
+      const value = draft[f.name];
+      const empty = Array.isArray(value) ? value.length === 0 : value === "" || value === NONE;
+      if (f.required && !f.hidden && empty) missing[f.name] = `${f.label} is required`;
+      if (f.maxSelections && Array.isArray(value) && value.length > f.maxSelections) missing[f.name] = `Select no more than ${f.maxSelections}`;
+    }
     setErrors(missing);
     if (Object.keys(missing).length) return;
     setBusy(true);
@@ -111,18 +123,18 @@ export function FormDialog({ title, description, fields, initial = {}, trigger, 
     }
   };
 
-  const set = (name: string, value: string | boolean) => setDraft((d) => ({ ...d, [name]: value }));
+  const set = (name: string, value: string | boolean | string[]) => setDraft((d) => ({ ...d, [name]: value }));
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent className={cn(wide && "sm:max-w-2xl")}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
-        <form onSubmit={submit} className="grid gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+    <Sheet open={open} onOpenChange={setOpen}>
+      {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
+      <SheetContent className={cn("w-full max-w-xl gap-0 overflow-hidden rounded-none border-y-0 border-r-0 p-0 sm:max-w-xl", wide && "sm:max-w-2xl")}>
+        <SheetHeader className="shrink-0 border-b p-6 pr-14 text-left">
+          <SheetTitle>{title}</SheetTitle>
+          {description && <SheetDescription>{description}</SheetDescription>}
+        </SheetHeader>
+        <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+          <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-6 sm:grid-cols-2">
             {fields.filter((f) => !f.hidden).map((f) => {
               const id = `fld-${f.name}`;
               const value = draft[f.name];
@@ -136,11 +148,47 @@ export function FormDialog({ title, description, fields, initial = {}, trigger, 
                     </label>
                   ) : (
                     <>
-                      <Label htmlFor={id}>
+                      <Label id={`${id}-label`} htmlFor={f.type === "multiselect" ? `${id}-search` : id}>
                         {f.label}
                         {f.required && <span className="text-destructive">*</span>}
                       </Label>
-                      {f.type === "textarea" || f.type === "lines" ? (
+                      {f.type === "multiselect" ? (() => {
+                        const selected = Array.isArray(value) ? value : [];
+                        const query = optionSearch[f.name] ?? "";
+                        const options = (f.options ?? []).filter((option) => option.label.toLowerCase().includes(query.toLowerCase()));
+                        const maxReached = f.maxSelections !== undefined && selected.length >= f.maxSelections;
+                        return (
+                          <div className={cn("rounded-md border p-2", invalid && "border-destructive")}>
+                            <Input
+                              id={`${id}-search`}
+                              type="search"
+                              placeholder={f.placeholder ?? "Search options"}
+                              value={query}
+                              onChange={(e) => setOptionSearch((current) => ({ ...current, [f.name]: e.target.value }))}
+                              aria-label={`Search ${f.label.toLowerCase()}`}
+                            />
+                            <div role="group" aria-labelledby={`${id}-label`} aria-invalid={invalid} className="mt-2 max-h-40 overflow-y-auto">
+                              {options.length ? options.map((option) => {
+                                const checked = selected.includes(option.value);
+                                const disabled = option.disabled || (!checked && maxReached);
+                                return (
+                                  <label key={option.value} className={cn("flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm", disabled && "cursor-not-allowed opacity-50")}>
+                                    <Checkbox
+                                      checked={checked}
+                                      disabled={disabled}
+                                      onCheckedChange={(next) => set(f.name, next ? [...selected, option.value] : selected.filter((item) => item !== option.value))}
+                                    />
+                                    <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                                  </label>
+                                );
+                              }) : <p className="px-2 py-3 text-sm text-muted-foreground">No matching options.</p>}
+                            </div>
+                            <p className="px-2 pt-1 text-xs text-muted-foreground">
+                              {selected.length} selected{f.maxSelections ? ` · Up to ${f.maxSelections}` : ""}
+                            </p>
+                          </div>
+                        );
+                      })() : f.type === "textarea" || f.type === "lines" ? (
                         <Textarea id={id} rows={f.type === "lines" ? 4 : 3} placeholder={f.placeholder} value={String(value)} onChange={(e) => set(f.name, e.target.value)} aria-invalid={invalid} />
                       ) : f.type === "select" ? (
                         <Select value={String(value) || NONE} onValueChange={(v) => set(f.name, v)}>
@@ -184,7 +232,7 @@ export function FormDialog({ title, description, fields, initial = {}, trigger, 
               );
             })}
           </div>
-          <DialogFooter>
+          <div className="flex shrink-0 flex-col-reverse gap-2 border-t p-4 sm:flex-row sm:justify-end sm:p-6">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
@@ -192,9 +240,9 @@ export function FormDialog({ title, description, fields, initial = {}, trigger, 
               {busy && <Loader2 className="animate-spin" />}
               {submitLabel}
             </Button>
-          </DialogFooter>
+          </div>
         </form>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }

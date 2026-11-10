@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/shared/page-header";
 import { PageSkeleton } from "@/components/shared/loading";
 import { EmptyState } from "@/components/shared/empty-state";
+import { PaginatedItems } from "@/components/shared/paginated-items";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { FilterSelect, Toolbar } from "@/components/shared/toolbar";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -56,10 +57,8 @@ export default function PortfolioPage() {
         </Toolbar>
       )}
       {!visible.length && <EmptyState icon={Sparkles} title="No portfolio posts yet" description="Moments of learning will show up here." />}
-      <div className="columns-1 gap-4 sm:columns-2 xl:columns-3 [&>*]:mb-4">
-        {visible.map((p) => <PostCard key={p.id} post={p} studentName={scope.personName(p.studentId)} author={scope.personName(p.authorId)} subject={p.subjectId ? scope.subjectName(p.subjectId) : undefined}
-          canDelete={user.role === "admin" || p.authorId === user.id} onLike={() => run(() => services.portfolio.like(p.id))} onDelete={() => run(() => services.portfolio.remove(p.id), "Post removed")} />)}
-      </div>
+      <PaginatedItems items={visible} apiPage={{ collection: "portfolio", query: { where: student === "all" ? undefined : { studentId: student }, orderBy: { field: "createdAt", direction: "desc" } } }} getKey={(p) => p.id} className="columns-1 gap-4 sm:columns-2 xl:columns-3 [&>*]:mb-4" renderItem={(p) => <PostCard post={p} studentName={scope.personName(p.studentId)} author={scope.personName(p.authorId)} subject={p.subjectId ? scope.subjectName(p.subjectId) : undefined}
+        canDelete={user.role === "admin" || p.authorId === user.id} onLike={() => run(() => services.portfolio.like(p.id))} onDelete={() => run(() => services.portfolio.remove(p.id), "Post removed")} />} />
       <FormDialog
         open={open}
         onOpenChange={setOpen}

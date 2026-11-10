@@ -6,6 +6,7 @@ import type { EventBus } from "../infrastructure/event-bus";
 import type { TenantContext } from "./tenant-context";
 import { TenantCrudService } from "./base.service";
 import { addDays, isoDate } from "../infrastructure/dates";
+import { remoteCommand } from "./remote-command";
 
 export class AnnouncementService extends TenantCrudService<Announcement> {
   protected readonly entityName = "Announcement";
@@ -94,9 +95,13 @@ export class FeeService extends TenantCrudService<FeeInvoice> {
   protected readonly schema = z.object({
     title: z.string().trim().min(2, "Title is required"),
     studentId: z.string().min(1, "Choose a student"),
-    amount: z.number().positive("Amount must be positive"),
+    amount: z.number().finite().positive("Amount must be positive"),
     dueDate: z.string().min(1, "Due date is required"),
   });
+
+  constructor(repo: IRepository<FeeInvoice>, events: EventBus, tenant: TenantContext, private readonly remoteApi = false) {
+    super(repo, events, tenant);
+  }
 
   static statusFor(inv: Pick<FeeInvoice, "amount" | "paidAmount" | "dueDate">): FeeInvoice["status"] {
     if (inv.paidAmount >= inv.amount) return "paid";
@@ -116,12 +121,21 @@ export class FeeService extends TenantCrudService<FeeInvoice> {
   }
 
   async recordPayment(id: ID, amount: number) {
-    const inv = await this.get(id);
-    const balance = inv.amount - inv.paidAmount;
-    if (amount <= 0) throw new ValidationError("Payment must be greater than zero");
-    if (amount > balance) throw new ValidationError(`Payment exceeds the balance of ${balance}`);
-    const paidAmount = inv.paidAmount + amount;
-    return this.update(id, { paidAmount, status: FeeService.statusFor({ ...inv, paidAmount }), paidAt: new Date().toISOString() });
+    if (this.remoteApi) return remoteCommand<FeeInvoice>("/api/operations", "recordPayment", { id, amount });
+    if (!Number.isFinite(amount) || amount <= 0) throw new ValidationError("Payment must be greater than zero");
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const inv = await this.get(id);
+      const balance = inv.amount - inv.paidAmount;
+      if (amount > balance) throw new ValidationError(`Payment exceeds the balance of ${balance}`);
+      const paidAmount = inv.paidAmount + amount;
+      const updated = await this.updateIf(id, { amount: inv.amount, paidAmount: inv.paidAmount }, {
+        paidAmount,
+        status: FeeService.statusFor({ ...inv, paidAmount }),
+        paidAt: new Date().toISOString(),
+      });
+      if (updated) return updated;
+    }
+    throw new ValidationError("This invoice is being updated by another request. Try recording the payment again.");
   }
 
   forStudents(studentIds: ID[]) {
@@ -158,6 +172,7 @@ export class LibraryService extends TenantCrudService<LibraryBook> {
     events: EventBus,
     tenant: TenantContext,
     readonly loans: LoanService,
+    private readonly remoteApi = false,
   ) {
     super(repo, events, tenant);
   }
@@ -167,18 +182,43 @@ export class LibraryService extends TenantCrudService<LibraryBook> {
   }
 
   async issue(bookId: ID, borrowerId: ID, days = 14) {
-    const book = await this.get(bookId);
-    if (book.availableCopies < 1) throw new ValidationError("No copies available");
-    await this.update(bookId, { availableCopies: book.availableCopies - 1 });
+    if (this.remoteApi) return remoteCommand<BookLoan>("/api/operations", "issueBook", { bookId, borrowerId, days });
+    if (!Number.isInteger(days) || days < 1 || !Number.isFinite(days)) throw new ValidationError("Loan duration must be a positive whole number of days");
+    let issued = false;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const book = await this.get(bookId);
+      if (book.availableCopies < 1) throw new ValidationError("No copies available");
+      if (await this.updateIf(bookId, { availableCopies: book.availableCopies }, { availableCopies: book.availableCopies - 1 })) {
+        issued = true;
+        break;
+      }
+    }
+    if (!issued) throw new ValidationError("Book inventory is changing. Try issuing it again.");
     return this.loans.create({ bookId, borrowerId, issuedAt: isoDate(), dueAt: addDays(days) });
   }
 
   async returnLoan(loanId: ID) {
+    if (this.remoteApi) return remoteCommand<BookLoan>("/api/operations", "returnLoan", { loanId });
     const loan = await this.loans.get(loanId);
     if (loan.returnedAt) throw new ValidationError("Already returned");
+    const returned = await this.loans.updateIf(loanId, { returnedAt: loan.returnedAt }, { returnedAt: isoDate() });
+    if (!returned) throw new ValidationError("Already returned");
     const book = await this.get(loan.bookId);
-    await this.update(book.id, { availableCopies: Math.min(book.totalCopies, book.availableCopies + 1) });
-    return this.loans.update(loanId, { returnedAt: isoDate() });
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const current = attempt === 0 ? book : await this.get(loan.bookId);
+      const updated = await this.updateIf(current.id, { availableCopies: current.availableCopies, totalCopies: current.totalCopies }, {
+        availableCopies: Math.min(current.totalCopies, current.availableCopies + 1),
+      });
+      if (updated) return returned;
+    }
+    throw new ValidationError("Book inventory is changing. Try returning it again.");
+  }
+
+  async remove(id: ID) {
+    if (this.remoteApi) return remoteCommand<void>("/api/operations", "removeBook", { id });
+    const [loan] = await this.loans.list({ where: { bookId: id }, limit: 1 });
+    if (loan) throw new ValidationError("A book with loan history cannot be removed");
+    return super.remove(id);
   }
 
   activeLoans(borrowerId?: ID) {

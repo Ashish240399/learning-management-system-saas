@@ -27,7 +27,7 @@ const TAB_PRIORITY: Record<Role, ModuleId[]> = {
 const NON_MODULE_SEGMENTS = new Set(["settings", "profile"]);
 
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
-  const { ready, session, canAccess, services } = useApp();
+  const { ready, session, canAccess, services, refreshSession } = useApp();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -35,7 +35,15 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     if (!ready) return;
     if (!session) router.replace("/login");
     else if (!session.institution) router.replace("/platform");
-  }, [ready, session, router]);
+    else if (session.user.mustChangePassword && pathname !== "/app/profile") router.replace("/app/profile");
+  }, [ready, session, router, pathname]);
+
+  React.useEffect(() => {
+    if (!session?.user.mustChangePassword) return;
+    const expiresAt = session.user.temporaryPasswordExpiresAt ? Date.parse(session.user.temporaryPasswordExpiresAt) : Number.NaN;
+    const timeout = window.setTimeout(() => void refreshSession(), Math.max(0, expiresAt - Date.now() + 50));
+    return () => window.clearTimeout(timeout);
+  }, [session?.user.mustChangePassword, session?.user.temporaryPasswordExpiresAt, refreshSession]);
 
   const nav = React.useMemo(() => {
     if (!session?.institution) return { groups: [] as NavGroup[], tabs: [] as NavItem[] };
@@ -52,6 +60,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   }, [session, canAccess]);
 
   if (!ready || !session?.institution) return <FullScreenLoader />;
+  if (session.user.mustChangePassword) {
+    if (pathname !== "/app/profile") return <FullScreenLoader />;
+    return <main className="min-h-dvh bg-background">{children}</main>;
+  }
   const { institution, impersonator } = session;
 
   const segment: string | undefined = pathname.split("/")[2];

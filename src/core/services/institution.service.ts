@@ -50,7 +50,7 @@ export class InstitutionService extends CrudService<Institution> {
   async provision(input: ProvisionInstitutionInput): Promise<{ institution: Institution; admin: User }> {
     if (!input.adminName.trim()) throw new ValidationError("Admin name is required");
     if (!z.email().safeParse(input.adminEmail).success) throw new ValidationError("Enter a valid admin email");
-    if (input.adminPassword.length < 6) throw new ValidationError("Admin password must be at least 6 characters");
+    if (input.adminPassword.length < 12 || input.adminPassword.length > 128) throw new ValidationError("Admin password must be between 12 and 128 characters");
     if (await this.users.findOne({ email: input.adminEmail.toLowerCase() })) throw new ValidationError("A user with this admin email already exists");
 
     let slug = slugify(input.name);
@@ -76,6 +76,7 @@ export class InstitutionService extends CrudService<Institution> {
       seatLimit: ModuleCatalog.plan(input.plan).seatLimit,
       trialEndsAt: input.trial ? addDays(14) : undefined,
     });
+    const temporaryPasswordExpiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
     const admin = await this.users.create({
       institutionId: institution.id,
       name: input.adminName.trim(),
@@ -84,7 +85,13 @@ export class InstitutionService extends CrudService<Institution> {
       role: "admin",
       status: "active",
       designation: "Administrator",
+      mustChangePassword: true,
+      temporaryPasswordExpiresAt,
+      temporaryPassword: input.adminPassword,
     });
+    // Keep the entered credential in this one-time result so the platform owner
+    // can share it during onboarding; the API persists only its hash and encrypted copy.
+    admin.password = input.adminPassword;
     this.events.emit({ collection: "users", type: "created", id: admin.id });
     return { institution, admin };
   }

@@ -67,6 +67,7 @@ export default function LibraryPage() {
           </Toolbar>
           <DataList<LibraryBook>
             rows={filteredBooks}
+            apiPage={!q.trim() ? { collection: "books", query: { where: category === "all" ? undefined : { category }, orderBy: { field: "title", direction: "asc" } } } : undefined}
             getKey={(b) => b.id}
             empty={<EmptyState icon={Library} title="No books found" />}
             columns={[
@@ -84,6 +85,7 @@ export default function LibraryPage() {
       ) : (
         <DataList<BookLoan>
           rows={visibleLoans}
+          apiPage={{ collection: "loans", query: { orderBy: { field: "issuedAt", direction: "desc" } } }}
           getKey={(l) => l.id}
           empty={<EmptyState icon={BookUp} title="No loans" />}
           columns={[
