@@ -21,7 +21,7 @@ import { DemoSeeder } from "./seed/demo-seeder";
 import { runMigrations } from "./seed/migrations";
 import { SubjectCatalogService, SubjectManagementService } from "./services/subject-management.service";
 
-import { resolveDataDriver, type DataDriver } from "./data-driver";
+import { quickDemoEnabled, resolveDataDriver, type DataDriver } from "./data-driver";
 
 export type { DataDriver };
 
@@ -180,7 +180,7 @@ const QUICK_DEMO_MARKER = "lms:quick-demo:active";
 
 /** Quick-access demo login stays active across browser restarts until sign-out. */
 export function hasQuickDemoSession() {
-  return process.env.NODE_ENV !== "production" && new BrowserLocalStorage().get(QUICK_DEMO_MARKER) === "1";
+  return quickDemoEnabled() && new BrowserLocalStorage().get(QUICK_DEMO_MARKER) === "1";
 }
 
 export function getQuickDemoContainer() {
