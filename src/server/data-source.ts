@@ -1,6 +1,7 @@
 import "server-only";
 import { COLLECTIONS, type CollectionName } from "@/core/domain/types";
 import { DomainError } from "@/core/domain/errors";
+import { isApiDriver } from "@/core/data-driver";
 import { InMemoryStore } from "@/core/infrastructure/key-value-store";
 import { KeyValueRepositoryFactory } from "@/core/repositories/key-value-repository";
 import type { RepositoryFactory } from "@/core/repositories/repository";
@@ -47,7 +48,7 @@ export function isCollection(name: string): name is CollectionName {
 }
 
 export function apiEnabled() {
-  if (process.env.NODE_ENV !== "production") return process.env.NEXT_PUBLIC_DATA_DRIVER === "api";
+  if (process.env.NODE_ENV !== "production") return isApiDriver();
   const appOrigin = process.env.APP_ORIGIN;
   let validHttpsOrigin = false;
   try {
@@ -56,7 +57,7 @@ export function apiEnabled() {
   } catch {
     validHttpsOrigin = false;
   }
-  return process.env.NEXT_PUBLIC_DATA_DRIVER === "api" &&
+  return isApiDriver() &&
     !!process.env.MONGODB_URI &&
     !!process.env.MONGODB_DATABASE &&
     validHttpsOrigin;

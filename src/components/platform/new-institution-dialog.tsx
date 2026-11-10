@@ -1,5 +1,6 @@
 "use client";
 
+import { isApiDriver } from "@/core/data-driver";
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Copy, Loader2, Plus } from "lucide-react";
@@ -18,7 +19,7 @@ function expiryLabel(value: string) {
 
 export function NewInstitutionDialog({ trigger }: { trigger?: React.ReactNode }) {
   const services = useServices();
-  const serverBacked = process.env.NEXT_PUBLIC_DATA_DRIVER === "api";
+  const serverBacked = isApiDriver();
   const { run, pending } = useAction();
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");
